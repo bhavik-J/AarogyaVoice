@@ -87,6 +87,6 @@ npm test                      # unit tests: safety, parsing, state machine, repo
 node scripts/e2e.mjs          # browser test of every flow against a running app (speech stubbed)
 ```
 
-Demo video (2:54, captioned, speech simulated): [demo/AarogyaVoice-demo.mp4](demo/AarogyaVoice-demo.mp4). Re-record it with `npm start` and then `node scripts/record-demo.cjs`.
+Demo video (2:54, captioned, speech simulated): [demo/AarogyaVoice-demo.mp4](demo/AarogyaVoice-demo.mp4). To add the spoken narration from `demo/voiceover.txt`, run `scripts/voiceover-mac.sh` on a Mac (needs ffmpeg); it replaces the video with the voiced one. Re-record it with `npm start` and then `node scripts/record-demo.cjs`.
 
 Docs: [PRD](docs/PRD.md) · [TRD](docs/TRD.md) · [Architecture](docs/ARCHITECTURE.md) · [Design](docs/DESIGN.md) · [Pitch deck](deck/AarogyaVoice-pitch.pdf)
