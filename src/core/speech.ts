@@ -61,8 +61,9 @@ interface VoiceLike { lang: string; name: string; localService?: boolean }
  * (an English voice reading Devanagari skips every letter and only says "question mark").
  */
 export function prepareSpeech<V extends VoiceLike>(text: string, lang: Lang, voices: V[]): { text: string; lang: string; voice?: V } {
-  // Voices installed on the device first: Chrome's online voices sometimes fail without a sound.
-  const ordered = [...voices.filter((v) => v.localService !== false), ...voices.filter((v) => v.localService === false)]
+  // Only voices installed on the device: Chrome's online voices (e.g. "Google हिन्दी") can fail silently
+  // and leave the speech engine stuck, so nothing after them plays either.
+  const ordered = voices.filter((v) => v.localService !== false)
   const by = (prefix: string, exact: string) =>
     ordered.find((v) => v.lang.replace('_', '-') === exact) ?? ordered.find((v) => v.lang.toLowerCase().startsWith(prefix))
   const hasDevanagari = /[ऀ-ॿ]/.test(text)
@@ -102,8 +103,8 @@ function sayOnce(text: string, lang: string, voice?: SpeechSynthesisVoice): Prom
     u.rate = 0.95
     let started = false
     const done = (why: string) => { clearTimeout(watch); clearTimeout(cap); resolve(why) }
-    // Some Chrome builds skip onstart, so "speaking" also counts as started.
-    const watch = setTimeout(() => { if (!started && !speechSynthesis.speaking) { speechSynthesis.cancel(); done('did not start') } }, 2500)
+    // No sound within 2.5 s: reset the engine (a stuck utterance blocks everything queued behind it).
+    const watch = setTimeout(() => { if (!started) { speechSynthesis.cancel(); done('did not start') } }, 2500)
     const cap = setTimeout(() => done(''), 4000 + text.length * 130)
     u.onstart = () => { started = true }
     u.onend = () => done('')
@@ -117,13 +118,14 @@ function sayOnce(text: string, lang: string, voice?: SpeechSynthesisVoice): Prom
 export async function speak(text: string, lang: Lang): Promise<void> {
   if (!text || typeof speechSynthesis === 'undefined') return
   const voices = await loadVoices()
-  if (speechSynthesis.speaking || speechSynthesis.pending) {
-    speechSynthesis.cancel()
+  if (speechSynthesis.speaking || speechSynthesis.pending || speechSynthesis.paused) {
+    speechSynthesis.cancel() // also clears a queue stuck behind a voice that never played
     await pause(250) // speaking right after cancel() gets dropped by Chrome
   }
   const clean = text.replace(/[/|]/g, ' ')
   const p = prepareSpeech(clean, lang, voices)
-  lastVoice.log = [`${voices.length} voices; hi: ${voices.filter((v) => v.lang.startsWith('hi')).map((v) => v.name).join(', ') || 'none'}`]
+  const english = prepareSpeech('x', 'en', voices).voice // installed English voice for the backup
+  lastVoice.log = [`${voices.length} voices; hi: ${voices.filter((v) => v.lang.startsWith('hi')).map((v) => `${v.name}${v.localService ? '' : ' (online, skipped)'}`).join(', ') || 'none'}`]
   for (const chunk of p.text.split(/(?<=[।.?!])\s+/).filter((c) => c.trim())) {
     if (p.voice && !chosenVoiceFails) {
       const why = await sayOnce(chunk, p.lang, p.voice)
@@ -137,8 +139,8 @@ export async function speak(text: string, lang: Lang): Promise<void> {
     }
     // Backup: the browser's default voice, with Hindi written in Latin letters so an English voice can read all of it.
     const latin = /[\u0900-\u097F]/.test(chunk) ? translit(chunk) : chunk
-    const why = await sayOnce(latin, 'en-IN')
-    lastVoice.name = 'browser default'
+    const why = await sayOnce(latin, english?.lang ?? 'en-IN', english)
+    lastVoice.name = english?.name ?? 'browser default'
     lastVoice.fallback = true
     if (why) lastVoice.log.push(`default: ${why}`)
   }

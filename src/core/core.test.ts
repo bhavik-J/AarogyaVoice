@@ -156,6 +156,12 @@ describe('speech output (the "question mark" bug)', () => {
   it('still speaks with no voices loaded at all', () => {
     expect(prepareSpeech('दवाई ली?', 'hi', []).text).toBe('davai li?')
   })
+  it('never picks an online voice that can fail silently', () => {
+    const online = { lang: 'hi-IN', name: 'Google हिन्दी', localService: false }
+    const p = prepareSpeech('दवाई ली?', 'hi', [online, { ...us, localService: true }])
+    expect(p.voice?.name).toBe('Samantha')
+    expect(p.text).toBe('davai li?')
+  })
   it('uses an English voice in English mode', () => {
     expect(prepareSpeech('Which medicine?', 'en', [hi, us, en]).voice).toBe(en)
   })
