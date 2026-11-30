@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AarogyaVoice: Pitch Deck</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;600;700&family=Noto+Sans+Devanagari:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  @page { size: 1280px 720px; margin: 0; }
+  :root { --bg:#E6EBF1; --text:#1F2A37; --muted:#4B5563; --accent:#0F766E; --warn:#B45309; --sh-d:#B8C0CC; --sh-l:#FFFFFF; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:'Noto Sans','Noto Sans Devanagari',sans-serif; color:var(--text); background:var(--bg); }
+  section { width:1280px; height:720px; padding:56px 72px; page-break-after:always; position:relative; overflow:hidden; background:var(--bg); }
+  h1 { font-size:64px; margin:0 0 8px; }
+  h2 { font-size:40px; margin:0 0 24px; color:var(--accent); }
+  p, li { font-size:23px; line-height:1.45; }
+  ul { margin:0; padding-left:28px; }
+  li { margin-bottom:8px; }
+  .card { border-radius:24px; box-shadow:8px 8px 16px var(--sh-d),-8px -8px 16px var(--sh-l); padding:22px 26px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:28px; }
+  .grid3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:24px; }
+  .big { font-size:46px; font-weight:700; color:var(--accent); }
+  .muted { color:var(--muted); }
+  .foot { position:absolute; bottom:24px; left:72px; right:72px; font-size:15px; color:var(--muted); display:flex; justify-content:space-between; }
+  table { border-collapse:collapse; width:100%; font-size:20px; }
+  td, th { text-align:left; padding:9px 10px; border-bottom:1px solid #c9d1db; vertical-align:top; }
+  th { color:var(--muted); font-size:17px; }
+  .card h3 { margin:0 0 8px; font-size:25px; }
+  .card p, .card li { font-size:20px; }
+</style>
+</head>
+<body>
+
+<section>
+  <div style="margin-top:120px">
+    <h1>AarogyaVoice</h1>
+    <p style="font-size:34px;margin:0 0 30px">One conversation. Your entire healthcare journey.</p>
+    <p class="muted">A voice-first health records helper for Indian patients, in Hindi, English and Hinglish.<br>
+    Speak your symptoms, medicines and questions. Get a doctor-ready summary, spoken dose reminders and plain-language lab reports, all kept privately on your phone.</p>
+    <p class="muted" style="font-size:19px">Build for Bharat · Scaler HackOS × Wispr Flow · Round 2 prototype</p>
+  </div>
+  <div class="foot"><span>Supports patients. Does not diagnose or replace doctors.</span><span>1</span></div>
+</section>
+
+<section>
+  <h2>The problem</h2>
+  <div class="grid">
+    <div>
+      <ul>
+        <li>Health information is scattered across prescriptions, lab reports, consultation notes and memory: a plastic folder of papers.</li>
+        <li>Patients forget doses and struggle to describe symptoms in a 5-minute consultation.</li>
+        <li>Lab reports are in English and medical terms; elderly patients wait for a family member to read them.</li>
+        <li>Existing apps solve one piece each, and assume typing and English.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Who feels it most</h3>
+      <p>Sharma ji, 64, has diabetes and high BP, speaks Hindi and takes 2 to 4 medicines a day. He visits the doctor every few months with a bag of papers and a rough memory of what happened in between.</p>
+      <p>Priya, 28, manages her father's health from another city and has no single view of his medicines, missed doses or reports.</p>
+    </div>
+  </div>
+  <div class="foot"><span>AarogyaVoice</span><span>2</span></div>
+</section>
+
+<section>
+  <h2>The solution: one voice conversation, four jobs</h2>
+  <div class="grid">
+    <div class="card"><h3>1. Voice symptom collector</h3><p>"Pet mein dard hai." It asks up to 4 follow-ups one at a time (since when, severity 1–10, other symptoms, medicines taken), reads them back, and saves a doctor-ready card only after "haan".</p></div>
+    <div class="card"><h3>2. Smart medicine manager</h3><p>"Metformin 500 add karo, subah aur raat khane ke baad." The dose is read back both ways ("paanch sau, five hundred"). Spoken reminders: "haan" = taken, "baad mein" = 15 min, no answer twice = missed.</p></div>
+    <div class="card"><h3>3. Lab report explainer</h3><p>Upload a PDF and get a table with out-of-range values in amber, plus a spoken summary compared with the last report: "HbA1c 8.1, pichhli baar 7.4 tha, badha hai… apne doctor se baat karein."</p></div>
+    <div class="card"><h3>4. Private history vault</h3><p>One searchable timeline on the phone. "Meri last sugar report kab thi?" gets the date, the values and the source. A one-page doctor summary, plus export and delete-all.</p></div>
+  </div>
+  <div class="foot"><span>Every reply is spoken and shown as text; everything can also be done by tapping.</span><span>3</span></div>
+</section>
+
+<section>
+  <h2>Why voice, and why it is safe</h2>
+  <div class="grid">
+    <div>
+      <ul>
+        <li><b>Voice removes the literacy and typing barrier</b> for elderly users. Speaking Hinglish is natural; filling in forms is not.</li>
+        <li><b>Built for Indian speech:</b> Devanagari and Hinglish input, accents, and approximate medicine names ("metformeen" → Metformin).</li>
+        <li><b>Confirm before every save:</b> read-back, numbers in Hindi and English words, "galat hai" undoes.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Safety rules (in code, not left to the AI)</h3>
+      <ul>
+        <li>Never diagnoses, suggests medicines or changes doses.</li>
+        <li>Chest pain, breathlessness or fainting stops the flow and shows "see a doctor now / call 112".</li>
+        <li>Low speech confidence (&lt; 0.7) means it doesn't act and asks again, with an edit box.</li>
+        <li>Lab values are compared only with the report's own ranges.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>AarogyaVoice</span><span>4</span></div>
+</section>
+
+<section>
+  <h2>Who it is for, and how many</h2>
+  <div class="grid3">
+    <div class="card"><div class="big">149 M</div><p>Indians aged 60 and over<br><span class="muted" style="font-size:16px">India Ageing Report 2023 (as of July 2022)</span></p></div>
+    <div class="card"><div class="big">101 M</div><p>Indians with diabetes<br><span class="muted" style="font-size:16px">ICMR-INDIAB, Lancet Diabetes &amp; Endocrinology 2023 (2021 figures)</span></p></div>
+    <div class="card"><div class="big">315 M</div><p>Indians with high blood pressure<br><span class="muted" style="font-size:16px">ICMR-INDIAB, Lancet 2023 (2021 figures)</span></p></div>
+  </div>
+  <ul style="margin-top:30px">
+    <li><b>Starting group:</b> elderly diabetic and hypertensive patients in Hindi- and Hinglish-speaking homes.</li>
+    <li><b>Also:</b> patients with recurring conditions, people who find medical terms hard, and the children who manage a parent's health.</li>
+    <li><b>Later:</b> Kannada, Tamil and other Indian languages, using the same design.</li>
+  </ul>
+  <div class="foot"><span>AarogyaVoice</span><span>5</span></div>
+</section>
+
+<section>
+  <h2>What it depends on, and what if that changes</h2>
+  <table>
+    <tr><th style="width:24%">Dependency</th><th style="width:30%">Used for</th><th>If it gets costly or stops working</th></tr>
+    <tr><td>Browser Web Speech API (Google / Microsoft speech services in Chrome / Edge)</td><td>Speech to text (hi-IN, en-IN), text to speech</td><td>Free today. Typing and tapping already cover every flow. Next options: Wispr Flow / Bhashini / IndicWhisper-class models, on-device where possible.</td></tr>
+    <tr><td>Claude API (Haiku-class model), optional</td><td>Understanding free-form Hinglish speech: one short call per sentence, only that sentence</td><td>The app already runs fully without it: built-in Hindi/English rules handle every feature (this is how judges run it). The model can be swapped because only a small JSON contract matters. Costs stay low because each call sends one sentence and no history.</td></tr>
+    <tr><td>pdf.js (open source)</td><td>Reading lab report PDFs on the phone</td><td>Open source, runs on the device, no cost.</td></tr>
+    <tr><td>IndexedDB in the browser</td><td>All records, stored only on the device</td><td>Standard in every browser. Risk: phone lost means data lost, so we offer export today and encrypted backup next.</td></tr>
+  </table>
+  <div class="foot"><span>Server: one tiny Node process, no database, no logs. Starts with no keys.</span><span>6</span></div>
+</section>
+
+<section>
+  <h2>Privacy: what we can honestly promise</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>Stays on the phone</h3>
+      <ul><li>All records: symptoms, medicines, dose logs, lab reports and original PDFs</li><li>No accounts, no cloud database</li><li>Export and delete-all in one tap</li><li>Lab PDFs are read on the device</li></ul>
+    </div>
+    <div class="card">
+      <h3>Leaves the phone (briefly)</h3>
+      <ul><li>Audio goes to the browser's speech service to become text</li><li>In AI mode, only the sentence just spoken goes to the AI to be understood; nothing is stored</li><li>The AI never sees the user's records</li></ul>
+    </div>
+  </div>
+  <p style="margin-top:26px">We do <b>not</b> claim "nothing ever leaves your phone". The accurate claim: <b>your records stay on your device, and only the sentence you just said is sent to be understood.</b></p>
+  <div class="foot"><span>AarogyaVoice</span><span>7</span></div>
+</section>
+
+<section>
+  <h2>Launch plan: first users and growth</h2>
+  <div class="grid">
+    <div>
+      <ul>
+        <li><b>Months 0–3, pilot of 500 users:</b> partner with 5 to 10 diabetes and general-physician clinics and pharmacy counters in Hindi-speaking cities. Staff set it up in 2 minutes at the counter with the patient's real medicines.</li>
+        <li><b>Doctors as the channel:</b> the one-page summary saves consultation time, so doctors ask patients to bring it.</li>
+        <li><b>Families as the channel:</b> adult children install it for parents (WhatsApp share link, an installable web app with no store needed).</li>
+        <li><b>Community:</b> RWAs, senior-citizen groups and diabetes camps, with live voice demos in Hindi.</li>
+        <li><b>Then:</b> add languages, caregiver view and encrypted backup; reach out to chemist chains and NGOs.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Pilot targets (3 months)</h3>
+      <ul>
+        <li>≥ 80% of scheduled doses confirmed as taken</li>
+        <li>≥ 60% of users active weekly at 8 weeks</li>
+        <li>≥ 50% of doctor visits use the summary</li>
+        <li>&lt; 5% voice errors on medicine names and doses after confirmation</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>AarogyaVoice</span><span>8</span></div>
+</section>
+
+<section>
+  <h2>Risks, and what the prototype already does</h2>
+  <table>
+    <tr><th style="width:32%">Risk</th><th>Mitigation</th></tr>
+    <tr><td>Mishearing a medicine or dose</td><td>Fuzzy match against about 150 Indian medicines plus the user's own list; "Metformin ya Metoprolol?"; numbers read back both ways; save only on "haan"; one-step undo.</td></tr>
+    <tr><td>Being taken as medical advice</td><td>No-diagnosis rule in code and in the AI prompt; every report explanation ends with "apne doctor se baat karein"; red-flag stop to 112.</td></tr>
+    <tr><td>Losing the phone means losing the records</td><td>Export today; encrypted backup to the user's own storage next.</td></tr>
+    <tr><td>Voice support varies by browser and phone</td><td>Typing and tapping work everywhere; Chrome on Android is the main target.</td></tr>
+    <tr><td>AI cost or outage</td><td>Built-in rules mode; provider-independent JSON contract.</td></tr>
+  </table>
+  <p class="muted" style="font-size:19px;margin-top:18px">Working today: all 4 features, Hindi/English/Hinglish, the red-flag stop, undo, reminders, a sample report, a doctor summary, light and dark neumorphic UI, Docker one-command start, unit and browser tests.</p>
+  <div class="foot"><span>github.com/bhavik-J/AarogyaVoice · docker compose up → localhost:3000</span><span>9</span></div>
+</section>
+
+</body>
+</html>

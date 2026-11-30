@@ -1,0 +1,79 @@
+# AarogyaVoice: Technical Requirements
+
+## Stack
+| Layer | Choice | Why |
+|---|---|---|
+| UI | React 18 + TypeScript + Vite, plain CSS tokens | Small, fast, no UI kit to fight with the neumorphic look |
+| Speech → text | Web Speech API `SpeechRecognition` (`hi-IN`, `en-IN`), with `confidence` | Free, in the browser, handles Hinglish in `hi-IN` |
+| Text → speech | `speechSynthesis` (`hi-IN`, `en-IN`) | Free, offline voices on Android |
+| Storage | IndexedDB through `idb` | Records stay on the device; Blobs for original files |
+| Report reading | `pdfjs-dist` text layer, on the device | No upload of the report |
+| Understanding | Built-in rules (always), plus Claude (`claude-haiku-5-5`) when `ANTHROPIC_API_KEY` is set | App must work without keys; AI improves free-form speech |
+| Server | `server.js`, plain Node `http` (no framework) | Serves `dist/` and one endpoint; nothing stored |
+| Print/PDF | `window.print()` with a print stylesheet | No PDF library needed |
+| Packaging | Dockerfile (multi-stage, `node:20-alpine`) + `docker-compose.yml` on port 3000 | One command start |
+
+## Turn contract
+Rules and AI return the same shape, so the rest of the app doesn't care which one answered:
+```json
+{ "intent": "symptom|medicine|report|history|undo|confirm|deny|unclear",
+  "slots": { "complaint": "", "since": "", "severity": 7, "other": "", "meds": "",
+             "name": "Metformin", "dose": 500, "times": ["morning","night"], "food": "after",
+             "topic": "sugar" },
+  "red_flag": false }
+```
+The request carries only the current sentence and which question it answers (`ctx.intent`, `ctx.ask`, `ctx.options`). No records and no history are sent.
+
+**AI output is untrusted.** `llm.ts › sanitize()` keeps only known intents, clamps severity to 1–10, validates dose and times, and re-runs every medicine name through the local fuzzy matcher. On any error, timeout (8 s) or 503, it falls back to the rules.
+
+## Deterministic on the device (never left to the AI)
+- Red-flag keyword check (Devanagari, romanised, English), run before anything else.
+- Confidence gate: `0 < confidence < 0.7` → repeat (some engines report 0 for "unknown", so 0 is treated as unknown).
+- 8 s silence timer → one prompt → stop.
+- Yes/no at the confirmation step.
+- Numbers read back in Hindi and English words.
+- Fuzzy medicine match: normalised Levenshtein ≤ 0.34 against about 150 common Indian generics and brands plus the user's own medicines; two close matches → "A ya B?".
+- Devanagari → Latin transliteration so Chrome's `hi-IN` output ("मेटफॉर्मिन") matches "Metformin".
+- Reference-range flags use the ranges printed on the report.
+- Reminders, snooze (15 min), missed after 2 unanswered reminders.
+- Undo: every save is one event; undo removes exactly that event's records.
+
+## State machine
+`IDLE → LISTENING → CLARIFYING (one question per missing slot) → CONFIRMING (read-back) → SAVED`, plus `RED_FLAG` from any state. Implemented as a pure function `step(flow, parsed, lang)` in `src/core/turn.ts` and unit-tested.
+
+## Data model (IndexedDB `aarogyavoice`, every record has `id` and `createdAt`)
+| Store | Fields |
+|---|---|
+| `profile` | name, age, conditions[], lang |
+| `symptoms` | complaint, since, severity, other, meds |
+| `medicines` | name, dose (mg), times[], food |
+| `doseLogs` | medId, date (local YYYY-MM-DD), slot, status taken/missed |
+| `labReports` | title, fileName, file (Blob) |
+| `labValues` | reportId, name, value, unit, lo, hi |
+| `events` | store, recordIds[], extra[] (for undo) |
+
+Seeded on first run with the demo patient (64, diabetic, 2 medicines, 2 lab reports, 6 days of dose logs).
+
+## API (server.js)
+| Route | Behaviour |
+|---|---|
+| `GET /api/health` | `{ ok: true, ai: boolean }` |
+| `POST /api/turn` | No key → `503 {error:"key_not_set"}`. With key → one Claude call, JSON only. Body capped at 4 KB, text at 500 chars. Nothing logged. |
+| `GET /*` | Static files from `dist/`, SPA fallback, path traversal blocked |
+
+## Environment
+| Variable | Required | Default |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | No | empty → basic voice mode |
+| `AI_MODEL` | No | `claude-haiku-5-5` |
+| `PORT` | No | `3000` |
+
+## Platform limits
+- Web Speech recognition works best in Chrome and Edge (Android and desktop). On iOS Safari, typing and tapping cover every flow.
+- Chrome's recognition sends audio to Google's speech service, and the privacy wording says so.
+- Spoken reminders work while the app is open; with the tab hidden, a system notification is shown. Reminders while the app is closed need server push (finale).
+- The microphone needs a secure context: `localhost` or HTTPS.
+
+## Testing
+- `npm test`: Vitest unit tests (guards, rules, state machine, report parsing and explanation, vault answers and summary, reminders).
+- `node scripts/e2e.mjs [url]`: Playwright run of every flow at 360 px with speech stubbed (voice symptom flow, low confidence, medicine plus undo, red flag, sample report, history question, summary, spoken reminder). Set `SCHEME=dark` for dark mode.

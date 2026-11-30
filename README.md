@@ -1,0 +1,87 @@
+# AarogyaVoice
+
+**One conversation. Your entire healthcare journey.**
+
+A voice-first health records helper for Indian patients, built for Build for Bharat (Scaler HackOS × Wispr Flow). You speak in Hindi, English or Hinglish. AarogyaVoice turns what you say into a symptom card for the doctor, keeps your medicine schedule and reminds you aloud, explains your lab reports in plain words, and keeps everything on one private timeline on your phone.
+
+> AarogyaVoice supports patients. It does not diagnose, suggest medicines or change doses, and it does not replace a doctor.
+
+| Confirm before saving | Lab report explained | Doctor summary (dark) | Red-flag stop |
+|---|---|---|---|
+| ![](docs/screens/1-confirm-light.png) | ![](docs/screens/4-report-light.png) | ![](docs/screens/5-summary-dark.png) | ![](docs/screens/3-redflag-light.png) |
+
+## Run it (one command)
+
+```bash
+docker compose up --build
+```
+
+Then open **http://localhost:3000** in **Chrome or Edge** (these have the best voice support) and allow the microphone.
+
+- **No keys needed.** Without a key the app runs in *basic voice mode*: built-in Hindi/English/Hinglish understanding covers every feature. The badge at the top says "AI key not set".
+- **Optional AI mode:** copy `.env.example` to `.env` and set `ANTHROPIC_API_KEY`. Free-form speech is then understood by Claude (one short call per sentence). Safety checks, yes/no answers and every save stay on the device and work the same either way.
+- `http://localhost` counts as a secure page, so the microphone works there. A hosted copy needs HTTPS.
+
+Without Docker (Node 20+):
+
+```bash
+npm ci && npm run build && npm start
+```
+
+## Try these (demo script, about 3 minutes)
+
+The app opens with a demo patient, **Sharma ji (64, diabetes and high BP)**, who has 2 medicines and 2 past lab reports.
+
+1. **Onboarding:** "Namaste… Hindi ya English?" Tap **हिंदी**.
+2. **Symptom (F1):** tap the mic and say *"Pet mein dard hai"*. Answer the 4 follow-ups one at a time (*"do din se"*, *"saat"*, *"ulti bhi"*, *"nahi"*). It reads everything back ("7/10, सात, seven"). Say *"haan"*. A doctor card appears and can be printed or saved as PDF.
+3. **Medicine (F2):** say *"Metoprolol 50 subah khane ke baad"*. It reads the dose back both ways and saves on "haan". Say *"galat hai"* and the last save is undone.
+4. **Reminder:** on the Medicines tab, tap **🔔 Remind now**. "Metformin 500 mg… le li?" Say *"haan"* (logged as taken) or *"baad mein"* (asks again in 15 minutes). No answer twice marks the dose missed.
+5. **Lab report (F3):** on the Reports tab, tap **Try sample report**. HbA1c 8.1 is flagged amber, and it says aloud "pichhli baar 7.4 tha, badha hai… apne doctor se baat karein".
+6. **History (F4):** say *"Meri last sugar report kab thi?"*. You get the date, the values and the source record. Then on the Timeline tab: search, **Doctor summary**, **Export**, **Delete all**.
+7. **Safety:** say *"seene mein dard ho raha hai"*. Everything stops and a **Call 112** screen appears.
+
+Every spoken reply is also shown as text, and everything can be done by tapping or typing.
+
+## How it handles real-world voice problems
+
+| Situation | What the app does |
+|---|---|
+| Noise or low speech confidence (< 0.7) | Doesn't act. Shows what it heard in an edit box and asks again. After 2 tries, offers typing. |
+| Misheard medicine names ("metformeen", मेटफॉर्मिन) | Fuzzy-matches against about 150 common Indian medicines and your own list, and asks "Metformin या Metoprolol?" when unsure. |
+| Numbers | Read back both ways: "500 mg (पाँच सौ, five hundred)". Nothing is saved without "haan". |
+| Hinglish / Devanagari speech | Transliterated and understood; replies in your chosen language, keeping medicine and test names in English. |
+| 8 seconds of silence | Prompts once, then stops listening. |
+| Unreadable upload | Says it couldn't read test names, values and ranges, and asks for a clearer PDF. |
+| Chest pain, breathlessness, fainting | Stops the flow and shows "see a doctor now / call 112". This check runs on the device before anything else. |
+| "Galat hai" / "undo" | Reverses the last save. |
+
+## Privacy (accurate wording)
+
+Records are stored **only on this device** (IndexedDB): no accounts and no cloud database. **Export** and **Delete all** are on the Timeline tab. Speech is turned into text by the browser's speech service (in Chrome this is Google's). In AI mode, only the sentence you just said is sent to be understood, and the server keeps nothing. Report PDFs are read on the device.
+
+## Project layout
+
+```
+server.js            tiny Node server: serves the app + optional /api/turn AI proxy (no logs, no DB)
+src/core/guards.ts   red flags, fuzzy medicine match, Devanagari→Latin, numbers both ways, ranges
+src/core/rules.ts    built-in Hindi/English/Hinglish understanding (works with no key)
+src/core/turn.ts     conversation state machine: IDLE→LISTENING→CLARIFYING→CONFIRMING→SAVED
+src/core/llm.ts      AI understanding with validation, falls back to rules
+src/core/speech.ts   Web Speech API: listen (with confidence + 8 s silence) and speak
+src/core/db.ts       IndexedDB stores, undo, export, delete-all, demo seed
+src/core/reports.ts  PDF text → test rows → flags → plain-language explanation
+src/core/vault.ts    timeline, history answers, doctor summary
+src/core/reminders.ts due doses, snooze, missed
+src/App.tsx, src/ui/ neumorphic UI
+docs/                PRD, TRD, architecture, design system
+deck/                pitch deck (HTML source + PDF)
+```
+
+## Tests
+
+```bash
+npm test                      # unit tests: safety, parsing, state machine, reports, vault, reminders
+node scripts/e2e.mjs          # browser test of every flow against a running app (speech stubbed)
+```
+
+Docs: [PRD](docs/PRD.md) · [TRD](docs/TRD.md) · [Architecture](docs/ARCHITECTURE.md) · [Design](docs/DESIGN.md) · [Pitch deck](deck/AarogyaVoice-pitch.pdf)
