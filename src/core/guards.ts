@@ -125,6 +125,9 @@ const WORD_NUM: Record<string, number> = {
   seven: 7, eight: 8, nine: 9, ten: 10,
 }
 
+/** "panch fut chhah inch" → "5 fut 6 inch" (text must already be normalised). */
+export const numberize = (t: string) => t.split(' ').map((w) => (WORD_NUM[w] !== undefined ? String(WORD_NUM[w]) : w)).join(' ')
+
 export function firstNumber(text: string): number | undefined {
   const t = norm(text)
   const m = t.match(/\d+(\.\d+)?/)

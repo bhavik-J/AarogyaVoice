@@ -20,6 +20,8 @@ const stub = () => {
     abort() {}
   }
   window.SpeechRecognition = FakeSR
+  window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t } }
+  window.speechSynthesis.getVoices = () => [{ lang: 'hi-IN', name: 'Lekha' }, { lang: 'en-IN', name: 'Rishi' }]
   window.speechSynthesis.speak = (u) => { window.__said.push(u.text); setTimeout(() => u.onend?.(), 10) }
 }
 
@@ -36,7 +38,12 @@ const bot = () => page.locator('.transcript .bot').innerText()
 
 await page.waitForSelector('text=Hindi ya English?')
 await page.screenshot({ path: `${OUT}/0-onboarding-${scheme}.png` })
+// Existing profile, chosen entirely by voice
+await page.evaluate(() => { window.__queue = [['purani profile hai', 0.9], ['Sharma ji', 0.9]] })
 await page.click('button:has-text("हिंदी")')
+await page.waitForSelector('button:has-text("Sharma ji")')
+ok(await page.evaluate(() => window.__said.includes('क्या आप नए यूज़र हैं, या इस ऐप पर आपकी प्रोफ़ाइल पहले से है?')), 'asks "new user or existing profile?" aloud, as one full line')
+ok(true, 'existing profile opened by saying the name')
 
 // F1 by voice, hands-free
 await page.evaluate(() => { window.__queue = [['pet mein dard hai', 0.92], ['do din se', 0.9], ['saat', 0.9], ['ulti bhi', 0.88], ['nahi', 0.9]] })
@@ -105,6 +112,35 @@ await page.click('button:has-text("अभी याद दिलाएँ") >> n
 await page.waitForSelector('[role=dialog]:has-text("ले ली?")')
 await page.screenshot({ path: `${OUT}/6-reminder-${scheme}.png` }).catch(() => {})
 await page.screenshot({ path: `${OUT}/7-home-${scheme}.png`, fullPage: true })
+
+// New user, set up by voice; weight misheard twice → typed instead
+await page.click('button:has-text("बदलें")')
+await page.evaluate(() => { window.__queue = [['mera naam Bhavik hai', 0.9], ['22', 0.9], ['5 feet 8 inch', 0.9], ['kuch', 0.4], ['kuch', 0.4]] })
+await page.click('button:has-text("मैं नया यूज़र हूँ")')
+await page.waitForSelector('text=कृपया नीचे लिखकर जवाब दीजिए।')
+ok(true, 'after two unclear answers it asks to type instead')
+await page.screenshot({ path: `${OUT}/8-new-user-${scheme}.png` })
+await page.evaluate(() => { window.__queue = [['nahi', 0.9], ['Metformin 500 subah', 0.9], ['haan', 0.9]] })
+await page.fill('input[aria-label="वज़न (kg) लिखिए…"]', '68')
+await page.click('button:has-text("आगे")')
+await page.waitForSelector('button:has-text("Bhavik · बदलें")')
+ok(true, 'new profile created after "haan" on the read-back')
+await page.click('[role=tab]:has-text("दवाइयाँ")')
+await page.waitForSelector('.item:has-text("Metformin 500 mg")')
+ok(true, 'medicines said during setup were added')
+ok(!(await page.locator('text=Telmisartan').count()) && !(await page.locator('text=Amlodipine').count()), 'new profile does not see the demo records')
+
+// Medicines question: answer with a photo
+await page.click('button:has-text("तकलीफ़ बताएँ")')
+for (const a of ['sir dard hai', 'kal se', '5', 'nahi']) { await type(a); await page.waitForTimeout(150) }
+await page.waitForSelector('text=फ़ोटो लें')
+ok(await page.locator('button:has-text("लिखें")').count() === 1 && await page.locator('button:has-text("बोलें")').count() === 1, 'medicines question offers photo, type and speak')
+await page.setInputFiles('input[capture]', `${OUT}/0-onboarding-${scheme}.png`)
+await page.waitForSelector('text=हाँ, सेव करें')
+await page.click('button:has-text("हाँ, सेव करें")')
+await page.waitForSelector('.card img[alt="ली गई दवाइयों की फ़ोटो"]')
+ok(true, 'photo of medicines saved on the doctor card')
+await page.screenshot({ path: `${OUT}/9-photo-card-${scheme}.png`, fullPage: true })
 
 ok(errors.length === 0, 'no page errors ' + errors.join(' | '))
 await browser.close()

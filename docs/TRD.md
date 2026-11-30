@@ -41,11 +41,17 @@ The request carries only the current sentence and which question it answers (`ct
 ## State machine
 `IDLE → LISTENING → CLARIFYING (one question per missing slot) → CONFIRMING (read-back) → SAVED`, plus `RED_FLAG` from any state. Implemented as a pure function `step(flow, parsed, lang)` in `src/core/turn.ts` and unit-tested.
 
-## Data model (IndexedDB `aarogyavoice`, every record has `id` and `createdAt`)
+## Profiles
+A registry database `aarogyavoice-profiles` lists the people on this device. Each person has their own database `aarogyavoice-<id>`; the demo patient uses `aarogyavoice`. There are no passwords and no accounts, so nothing about a profile leaves the device. Deleting a profile deletes its database.
+
+## Speech output
+Chrome loads voices asynchronously, so `speak()` waits for `voiceschanged`. It picks a `hi-IN` voice for Hindi; if none is installed, it transliterates Devanagari to Latin letters and uses an Indian-English voice, so the whole line is spoken instead of only the punctuation. Text is spoken sentence by sentence, because Chrome cuts off long utterances.
+
+## Data model (one IndexedDB database per profile, every record has `id` and `createdAt`)
 | Store | Fields |
 |---|---|
-| `profile` | name, age, conditions[], lang |
-| `symptoms` | complaint, since, severity, other, meds |
+| `profile` | name, age, heightCm, weightKg, conditions[], medicationsText |
+| `symptoms` | complaint, since, severity, other, meds, medsPhoto (Blob) |
 | `medicines` | name, dose (mg), times[], food |
 | `doseLogs` | medId, date (local YYYY-MM-DD), slot, status taken/missed |
 | `labReports` | title, fileName, file (Blob) |

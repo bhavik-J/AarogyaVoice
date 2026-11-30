@@ -11,7 +11,7 @@ export const fmtDate = (t: number, lang: Lang) =>
 export function timeline(d: Data, lang: Lang): Item[] {
   const items: Item[] = [
     ...d.symptoms.map((s) => ({ id: s.id, at: s.createdAt, kind: 'symptom' as const, title: s.complaint, detail: `${s.since} · ${s.severity}/10` })),
-    ...d.medicines.map((m) => ({ id: m.id, at: m.createdAt, kind: 'medicine' as const, title: `${m.name} ${m.dose} mg`, detail: timesText(m.times, lang) + foodText(m.food, lang) })),
+    ...d.medicines.map((m) => ({ id: m.id, at: m.createdAt, kind: 'medicine' as const, title: medLabel(m), detail: medTimes(m, lang) })),
     ...d.labReports.map((r) => {
       const vals = d.labValues.filter((v) => v.reportId === r.id)
       const out = vals.filter((v) => flag(v.value, v.lo, v.hi) !== 'normal').length
@@ -24,6 +24,10 @@ export function timeline(d: Data, lang: Lang): Item[] {
   ]
   return items.sort((a, b) => b.at - a.at)
 }
+
+export const medLabel = (m: { name: string; dose: number }) => (m.dose ? `${m.name} ${m.dose} mg` : m.name)
+export const medTimes = (m: { times: any[]; food?: string }, lang: Lang) =>
+  m.times.length ? timesText(m.times, lang) + foodText(m.food, lang) : L(lang, 'time not set', 'समय नहीं बताया')
 
 export const reportsNewestFirst = (d: Data) => [...d.labReports].sort((a, b) => b.createdAt - a.createdAt)
 export const valuesOf = (d: Data, reportId: string): LabValue[] => d.labValues.filter((v) => v.reportId === reportId)
@@ -47,7 +51,7 @@ export function answer(topic: string, d: Data, lang: Lang): { say: string; ref?:
   }
   if (topic === 'medicine') {
     if (!d.medicines.length) return { say: L(lang, 'No medicines saved yet.', 'अभी कोई दवाई सेव नहीं है।') }
-    const list = d.medicines.map((m) => `${m.name} ${m.dose} mg, ${timesText(m.times, lang)}`).join('; ')
+    const list = d.medicines.map((m) => `${medLabel(m)}, ${medTimes(m, lang)}`).join('; ')
     return { say: L(lang, `Your medicines: ${list}.`, `आपकी दवाइयाँ: ${list}।`) }
   }
   if (topic === 'symptom') {

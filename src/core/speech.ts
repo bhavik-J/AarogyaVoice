@@ -1,4 +1,5 @@
 // Browser speech: SpeechRecognition (speech → text, with confidence) and speechSynthesis (text → speech).
+import { translit } from './guards'
 import type { Lang } from './turn'
 
 const SR: any = typeof window !== 'undefined' && ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition)
@@ -41,19 +42,56 @@ export function listen(lang: Lang, h: ListenHandlers): () => void {
   return () => { settled = true; clearTimeout(timer); r.abort() }
 }
 
-export function speak(text: string, lang: Lang): Promise<void> {
+interface VoiceLike { lang: string; name: string }
+
+/**
+ * Picks a voice that can actually read the text. If no Hindi voice is installed, the Hindi text is
+ * transliterated to Latin letters and read by an Indian-English voice, so the whole line is spoken
+ * (an English voice reading Devanagari skips every letter and only says "question mark").
+ */
+export function prepareSpeech<V extends VoiceLike>(text: string, lang: Lang, voices: V[]): { text: string; lang: string; voice?: V } {
+  const by = (prefix: string, exact: string) =>
+    voices.find((v) => v.lang.replace('_', '-') === exact) ?? voices.find((v) => v.lang.toLowerCase().startsWith(prefix))
+  const hasDevanagari = /[ऀ-ॿ]/.test(text)
+  if (lang !== 'en' || hasDevanagari) {
+    const hi = by('hi', 'hi-IN')
+    if (hi) return { text, lang: 'hi-IN', voice: hi }
+    if (hasDevanagari) return { text: translit(text), lang: 'en-IN', voice: by('en', 'en-IN') }
+  }
+  return { text, lang: 'en-IN', voice: by('en', 'en-IN') }
+}
+
+function loadVoices(): Promise<SpeechSynthesisVoice[]> {
+  const now = speechSynthesis.getVoices()
+  if (now.length) return Promise.resolve(now)
+  // Chrome loads voices asynchronously; the first call often returns an empty list.
   return new Promise((resolve) => {
-    if (!text || typeof speechSynthesis === 'undefined') return resolve()
+    const done = () => resolve(speechSynthesis.getVoices())
+    speechSynthesis.addEventListener('voiceschanged', done, { once: true })
+    setTimeout(done, 1500)
+  })
+}
+
+/** Speaks the whole text, sentence by sentence (Chrome cuts off long single utterances). */
+export async function speak(text: string, lang: Lang): Promise<void> {
+  if (!text || typeof speechSynthesis === 'undefined') return
+  const voices = await loadVoices()
+  if (speechSynthesis.speaking || speechSynthesis.pending) {
     speechSynthesis.cancel()
-    const u = new SpeechSynthesisUtterance(text.replace(/[/|]/g, ' '))
-    u.lang = code(lang)
-    const voice = speechSynthesis.getVoices().find((v) => v.lang === u.lang)
-    if (voice) u.voice = voice
-    u.rate = 0.95
-    // Chrome sometimes never fires onend; don't let the conversation hang on it.
-    const t = setTimeout(resolve, 2000 + text.length * 110)
-    u.onend = u.onerror = () => { clearTimeout(t); resolve() }
-    speechSynthesis.speak(u)
+    await new Promise((r) => setTimeout(r, 80)) // speaking right after cancel() can be dropped
+  }
+  const p = prepareSpeech(text.replace(/[/|]/g, ' '), lang, voices)
+  const chunks = p.text.split(/(?<=[।.?!])\s+/).filter((c) => c.trim())
+  await new Promise<void>((resolve) => {
+    const t = setTimeout(resolve, 3000 + p.text.length * 120) // never let the conversation hang
+    chunks.forEach((chunk, i) => {
+      const u = new SpeechSynthesisUtterance(chunk)
+      u.lang = p.lang
+      if (p.voice) u.voice = p.voice
+      u.rate = 0.95
+      if (i === chunks.length - 1) u.onend = u.onerror = () => { clearTimeout(t); resolve() }
+      speechSynthesis.speak(u)
+    })
   })
 }
 

@@ -138,3 +138,52 @@ describe('vault + reminders', () => {
     expect(reminderReply('हाँ')).toBe('taken')
   })
 })
+
+import { prepareSpeech } from './speech'
+import { medsFromText, parseField } from './profile'
+
+describe('speech output (the "question mark" bug)', () => {
+  const hi = { lang: 'hi-IN', name: 'Lekha' }, en = { lang: 'en-IN', name: 'Rishi' }, us = { lang: 'en-US', name: 'Samantha' }
+  it('uses a Hindi voice for Hindi text when one exists', () => {
+    expect(prepareSpeech('यह कब से हो रहा है?', 'hi', [us, hi])).toMatchObject({ voice: hi, lang: 'hi-IN', text: 'यह कब से हो रहा है?' })
+  })
+  it('reads the whole line in Latin letters when no Hindi voice is installed', () => {
+    const p = prepareSpeech('यह कब से हो रहा है?', 'hi', [us, en])
+    expect(p.voice).toBe(en)
+    expect(p.text).toBe('yah kab se ho raha hai?')
+  })
+  it('still speaks with no voices loaded at all', () => {
+    expect(prepareSpeech('दवाई ली?', 'hi', []).text).toBe('davai li?')
+  })
+  it('uses an English voice in English mode', () => {
+    expect(prepareSpeech('Which medicine?', 'en', [hi, us, en]).voice).toBe(en)
+  })
+})
+
+describe('new-user profile answers', () => {
+  it('cleans names', () => {
+    expect(parseField('name', 'mera naam bhavik hai')).toBe('Bhavik')
+    expect(parseField('name', 'मेरा नाम भाविक है')).toBe('भाविक')
+    expect(parseField('name', 'My name is Priya Sharma.')).toBe('Priya Sharma')
+    expect(parseField('name', '123')).toBeNull()
+  })
+  it('checks age, height and weight', () => {
+    expect(parseField('age', 'meri umar 64 saal hai')).toBe('64')
+    expect(parseField('age', 'abc')).toBeNull()
+    expect(parseField('age', '400')).toBeNull()
+    expect(parseField('height', '5 feet 6 inch')).toBe('168')
+    expect(parseField('height', 'paanch fut chhah inch')).toBe('168')
+    expect(parseField('height', '172 cm')).toBe('172')
+    expect(parseField('weight', '70 kilo')).toBe('70')
+    expect(parseField('weight', 'pata nahi')).toBeNull()
+  })
+  it('understands "none" and medicine lists', () => {
+    expect(parseField('conditions', 'nahi')).toBe('None')
+    expect(parseField('conditions', 'sugar aur BP')).toBe('sugar aur BP')
+    expect(medsFromText('Metformin 500 subah aur Amlodipine 5')).toEqual([
+      { name: 'Metformin', dose: 500, times: ['morning'], food: undefined },
+      { name: 'Amlodipine', dose: 5, times: [], food: undefined },
+    ])
+    expect(medsFromText('None')).toEqual([])
+  })
+})

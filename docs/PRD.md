@@ -18,10 +18,11 @@ Languages for the prototype: Hindi, English, Hinglish, with Indian accents and a
 
 | # | Feature | Acceptance (prototype) | Status |
 |---|---|---|---|
-| F1 | **Voice symptom collector**: up to 4 follow-ups, one at a time (since when, severity 1–10, other symptoms, medicines taken); reads back; saves only on "haan"; doctor-ready card, printable as PDF | "Pet mein dard hai" → 4 questions → read-back → "haan" → card on Symptoms tab and Timeline | ✅ |
+| F1 | **Voice symptom collector**: up to 4 follow-ups, one at a time (since when, severity 1–10, other symptoms, medicines taken: spoken, typed or a photo); reads back; saves only on "haan"; doctor-ready card, printable as PDF | "Pet mein dard hai" → 4 questions → read-back → "haan" → card on Symptoms tab and Timeline | ✅ |
 | F2 | **Smart medicine manager**: add by voice; name, dose and timing confirmed; spoken reminders: "haan" = taken, "baad mein" = snooze 15 min, no answer after 2 reminders = missed | "Metformin 500 add karo, subah aur raat khane ke baad" → 2 schedules, read back "पाँच सौ, five hundred" | ✅ (prescription photo → finale) |
 | F3 | **Lab report explainer**: PDF → table of name, value, unit, range; out-of-range in amber; spoken plain summary compared with the previous report; ends with "apne doctor se baat karein" | Sample report → HbA1c 8.1 amber, "pichhli baar 7.4 tha, badha hai" | ✅ (photo OCR → finale) |
 | F4 | **Private history vault**: one searchable timeline on the device; answers "Meri last sugar report kab thi?" with date and source; one-page doctor summary; export; delete-all | Question returns the date, values and source, and opens the report | ✅ |
+| P | **Profiles**: on start, "new user or existing profile?"; new user set up by voice (name, age, height, weight, conditions, current medicines) with typing as a fallback; each profile stored separately on the device; switch user from the header | Covered by `scripts/e2e.mjs` | ✅ |
 | X | **Safety and fallbacks**: red-flag stop (112), undo, low-confidence repeat with edit box, numbers read back both ways, 8 s silence, everything doable by tap or typing | Covered by `scripts/e2e.mjs` | ✅ |
 
 ## Interface

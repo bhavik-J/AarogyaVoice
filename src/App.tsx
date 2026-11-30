@@ -8,9 +8,14 @@ import { canListen, listen, speak, stopSpeaking } from './core/speech'
 import { foodText, L, SAY, step, type Action, type Flow, type Lang, type Mode } from './core/turn'
 import { answer, reportsNewestFirst, valuesOf } from './core/vault'
 import { MicIcon, Panels, Summary, type Tab } from './ui/Panels'
+import { Welcome } from './ui/Welcome'
+
+const savedLang = (): Lang | null => { try { const l = localStorage.getItem('av-lang'); return l === 'en' || l === 'hi' ? l : null } catch { return null } }
 
 export default function App() {
   const [data, setData] = useState<db.Data | null>(null)
+  const [profileId, setProfileId] = useState<string | null>(null)
+  const [chosenLang, setChosenLang] = useState<Lang | null>(savedLang)
   const [ai, setAi] = useState(false)
   const [mode, setMode] = useState<Mode>('IDLE')
   const [flow, setFlow] = useState<Flow | null>(null)
@@ -26,10 +31,10 @@ export default function App() {
   const [selectedReport, setSelectedReport] = useState<string | null>(null)
   const [reminder, setReminder] = useState<Due | null>(null)
 
-  const lang: Lang = data?.profile?.lang ?? 'hi'
+  const lang: Lang = chosenLang ?? 'hi'
   // Speech callbacks fire later; they read the latest state from here instead of a stale closure.
-  const S = useRef({ data, flow, reminder, lang, ai })
-  S.current = { data, flow, reminder, lang, ai }
+  const S = useRef({ data, flow, reminder, lang, ai, profileId })
+  S.current = { data, flow, reminder, lang, ai, profileId }
   const remState = useRef<ReminderState>({})
   const fails = useRef(0)
   const silences = useRef(0)
@@ -38,7 +43,7 @@ export default function App() {
   const typedRef = useRef<HTMLInputElement>(null)
 
   const refresh = async () => { const d = await db.loadAll(); setData(d); return d }
-  useEffect(() => { refresh(); checkAI().then(setAi) }, [])
+  useEffect(() => { checkAI().then(setAi) }, [])
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 10_000); return () => clearTimeout(t) }, [toast])
 
   const restMode = (): Mode => { const f = S.current.flow; return f ? (f.confirming ? 'CONFIRMING' : 'CLARIFYING') : 'IDLE' }
@@ -146,7 +151,7 @@ export default function App() {
       const s = a.flow.slots
       const base = { id: db.uid(), createdAt: Date.now() }
       if (a.flow.intent === 'symptom') {
-        await db.saveUndoable('symptoms', [{ ...base, complaint: s.complaint, since: s.since, severity: s.severity, other: s.other, meds: s.meds }])
+        await db.saveUndoable('symptoms', [{ ...base, complaint: s.complaint, since: s.since, severity: s.severity, other: s.other, meds: s.meds, medsPhoto: s.medsPhoto }])
         setTab('symptoms')
       } else {
         await db.saveUndoable('medicines', [{ ...base, name: s.name, dose: s.dose, times: s.times, food: s.food }])
@@ -259,8 +264,8 @@ export default function App() {
 
   useEffect(() => {
     const id = setInterval(() => {
-      const { data, reminder, flow } = S.current
-      if (!data?.profile?.lang || reminder || flow || stopListening.current) return
+      const { data, reminder, flow, profileId } = S.current
+      if (!profileId || !data || reminder || flow || stopListening.current) return
       const due = dueNow(data.medicines, data.doseLogs, new Date(), remState.current)[0]
       if (due) startReminder(due)
     }, 30_000)
@@ -289,28 +294,39 @@ export default function App() {
     say(SAY.cancelled(lang))
   }
 
-  async function setLang(l: Lang) {
-    const profile = S.current.data?.profile ?? { id: 'me' as const, name: '', age: 0, conditions: [] }
-    const first = !profile.lang
-    await db.put('profile', { ...profile, lang: l })
-    const d = await refresh()
+  function setLang(l: Lang) {
+    setChosenLang(l)
     S.current.lang = l
-    if (first) {
-      const name = d.profile?.name ? ` ${d.profile.name}` : ''
-      say(L(l, `Hello${name}! Tap the mic and tell me how I can help.`, `नमस्ते${name}! माइक दबाकर बताइए, क्या मदद करूँ?`))
-    }
+    try { localStorage.setItem('av-lang', l) } catch { /* private mode: language just isn't remembered */ }
   }
 
-  function onboardingListen() {
-    if (!canListen) return
-    speak('नमस्ते! Hindi ya English?', 'hi').then(() => {
-      listen('hi', {
-        onInterim: () => {},
-        onFinal: (t) => setLang(/engl|inglish|angrezi|अंग्रेज़ी|इंग्लिश/i.test(t) || /\benglish\b/.test(norm(t)) ? 'en' : 'hi'),
-        onSilence: () => {},
-        onError: () => {},
-      })
-    })
+  async function openProfile(id: string, isNew: boolean) {
+    db.useProfile(id)
+    const d = await refresh()
+    setProfileId(id)
+    setFlow(null); setMode('IDLE'); setYou(''); setTab('symptoms'); setSelectedReport(null)
+    const name = d.profile?.name ? ` ${d.profile.name}` : ''
+    say(isNew
+      ? L(S.current.lang, `Welcome${name}! Your profile is ready. Tap the mic and tell me how I can help.`, `स्वागत है${name}! आपकी प्रोफ़ाइल बन गई। माइक दबाकर बताइए, क्या मदद करूँ?`)
+      : L(S.current.lang, `Hello${name}! Tap the mic and tell me how I can help.`, `नमस्ते${name}! माइक दबाकर बताइए, क्या मदद करूँ?`))
+  }
+
+  function switchUser() {
+    stopListening.current?.()
+    stopListening.current = null
+    stopSpeaking()
+    setReminder(null); setFlow(null); setMode('IDLE'); setBot(''); setYou(''); setToast(null)
+    setProfileId(null)
+  }
+
+  function onMedsPhoto(file: File) {
+    const f = S.current.flow
+    if (!f) return
+    voice.current = false
+    const s = step(f, { intent: f.intent, language: 'hi', red_flag: false, slots: { meds: L(lang, 'Photo of medicines (see card)', 'दवाइयों की फ़ोटो (कार्ड में देखें)'), medsPhoto: file } }, lang)
+    setFlow(s.flow)
+    setMode(s.mode)
+    say(s.say)
   }
 
   function printBlock(id: string) {
@@ -331,13 +347,15 @@ export default function App() {
   }
 
   async function onDeleteAll() {
-    if (!confirm(L(lang, 'Delete ALL your records from this device? This cannot be undone.', 'इस फ़ोन से आपके सारे रिकॉर्ड मिटा दें? यह वापस नहीं होगा।'))) return
-    await db.deleteAll()
+    if (!confirm(L(lang, 'Delete this profile and ALL its records from this device? This cannot be undone.', 'इस फ़ोन से यह प्रोफ़ाइल और इसके सारे रिकॉर्ड मिटा दें? यह वापस नहीं होगा।'))) return
     setFlow(null)
     setSelectedReport(null)
+    if (profileId && profileId !== db.DEMO_ID) { await db.removeProfile(profileId); return switchUser() }
+    await db.deleteAll()
     await refresh()
   }
 
+  if (!profileId) return <Welcome lang={chosenLang} setLang={setLang} onReady={openProfile} />
   if (!data) return <main className="app"><p className="status">…</p></main>
 
   const statusText: Record<Mode, string> = {
@@ -360,6 +378,7 @@ export default function App() {
           <span className={`badge ${ai ? 'on' : ''}`} title={ai ? '' : 'Set ANTHROPIC_API_KEY to enable AI understanding'}>
             {ai ? L(lang, 'AI on', 'AI चालू') : L(lang, 'AI key not set: basic voice mode', 'AI key नहीं: बेसिक वॉइस मोड')}
           </span>
+          <button className="btn" onClick={switchUser} aria-label={L(lang, 'Switch user', 'यूज़र बदलें')}>👤 {data.profile?.name || L(lang, 'Profile', 'प्रोफ़ाइल')} · {L(lang, 'Switch', 'बदलें')}</button>
           <button className="btn" onClick={() => setLang(lang === 'en' ? 'hi' : 'en')} aria-label="Switch language">
             {lang === 'en' ? 'हिंदी' : 'English'}
           </button>
@@ -393,6 +412,17 @@ export default function App() {
             <button className="btn danger" onClick={() => { voice.current = false; handleText('nahi') }}>{L(lang, 'No', 'नहीं')}</button>
           </div>
         )}
+        {mode === 'CLARIFYING' && flow?.ask === 'meds' && (
+          <div className="row" role="group" aria-label={L(lang, 'Answer about medicines', 'दवाई के बारे में जवाब')} style={{ justifyContent: 'center' }}>
+            <label className="btn primary" style={{ display: 'inline-flex', alignItems: 'center' }}>
+              📷 {L(lang, 'Take a photo', 'फ़ोटो लें')}
+              <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) onMedsPhoto(f); e.target.value = '' }} />
+            </label>
+            <button className="btn" onClick={() => { stopListening.current?.(); stopListening.current = null; voice.current = false; setMode(restMode()); typedRef.current?.focus() }}>⌨️ {L(lang, 'Type it', 'लिखें')}</button>
+            <button className="btn" onClick={startListening}>🎤 {L(lang, 'Speak', 'बोलें')}</button>
+            <button className="btn" onClick={() => handleText('nahi')}>{L(lang, 'None', 'कोई नहीं')}</button>
+          </div>
+        )}
         {mode === 'CLARIFYING' && <button className="btn" onClick={cancelFlow}>{L(lang, 'Cancel', 'रद्द करें')}</button>}
         {mode === 'IDLE' && (
           <div className="chips">
@@ -413,25 +443,11 @@ export default function App() {
       <Panels tab={tab} setTab={setTab} data={data} lang={lang} selectedReport={selectedReport} setSelectedReport={setSelectedReport}
         onUpload={onUpload} onSample={onSample} onExplain={(id) => explainReport(id)} onRemind={remindNow} onPrint={printBlock}
         onSummary={() => setShowSummary(true)} onExport={onExport} onDeleteAll={onDeleteAll}
-        onLoadDemo={async () => { await db.loadDemo(); await refresh() }} />
+        onLoadDemo={profileId === db.DEMO_ID ? async () => { await db.loadDemo(); await refresh() } : undefined} />
 
       <p className="disclaimer">{L(lang,
         'AarogyaVoice helps you keep and understand your own records. It does not diagnose or replace your doctor. Records stay on this device; only the sentence you just said is sent to be understood.',
         'AarogyaVoice आपके अपने रिकॉर्ड रखने और समझने में मदद करता है। यह बीमारी नहीं बताता और डॉक्टर की जगह नहीं लेता। रिकॉर्ड इसी फ़ोन में रहते हैं; सिर्फ़ अभी बोला गया वाक्य समझने के लिए भेजा जाता है।')}</p>
-
-      {!data.profile?.lang && (
-        <div className="overlay" role="dialog" aria-modal="true" aria-label="Choose language">
-          <div className="card" style={{ textAlign: 'center' }}>
-            <h2>🙏 नमस्ते! Namaste!</h2>
-            <p>Hindi ya English? · हिंदी या English?</p>
-            <div className="row" style={{ justifyContent: 'center' }}>
-              <button className="btn primary" onClick={() => setLang('hi')}>हिंदी</button>
-              <button className="btn primary" onClick={() => setLang('en')}>English</button>
-              {canListen && <button className="btn" onClick={onboardingListen} aria-label="Answer by voice"><MicIcon small /> बोलिए</button>}
-            </div>
-          </div>
-        </div>
-      )}
 
       {redFlag && (
         <div className="overlay" role="alertdialog" aria-modal="true" aria-labelledby="rf">

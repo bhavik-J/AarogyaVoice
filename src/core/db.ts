@@ -1,11 +1,11 @@
 // All records live in IndexedDB on this device. No accounts, no cloud database.
 import { openDB, type IDBPDatabase } from 'idb'
 import type { TimeSlot } from './rules'
-import type { Lang } from './turn'
 import { demoData } from '../data/demo'
 
-export interface Profile { id: 'me'; name: string; age: number; conditions: string[]; lang?: Lang }
-export interface SymptomEntry { id: string; createdAt: number; complaint: string; since: string; severity: number; other: string; meds: string }
+export interface Profile { id: 'me'; name: string; age: number; heightCm?: number; weightKg?: number; conditions: string[]; medicationsText?: string }
+export interface ProfileMeta { id: string; name: string; createdAt: number }
+export interface SymptomEntry { id: string; createdAt: number; complaint: string; since: string; severity: number; other: string; meds: string; medsPhoto?: Blob }
 export interface Medicine { id: string; createdAt: number; name: string; dose: number; times: TimeSlot[]; food?: 'after' | 'before' }
 export interface DoseLog { id: string; createdAt: number; medId: string; date: string; slot: TimeSlot; status: 'taken' | 'missed' }
 export interface LabReport { id: string; createdAt: number; title: string; fileName?: string; file?: Blob }
@@ -23,15 +23,54 @@ export interface Data {
 export type Store = 'profile' | 'symptoms' | 'medicines' | 'doseLogs' | 'labReports' | 'labValues' | 'events'
 const STORES: Store[] = ['profile', 'symptoms', 'medicines', 'doseLogs', 'labReports', 'labValues', 'events']
 
+// Each person on this phone gets their own database; the demo patient keeps the original one.
+export const DEMO_ID = 'demo'
+const dbName = (id: string) => (id === DEMO_ID ? 'aarogyavoice' : `aarogyavoice-${id}`)
+let current = DEMO_ID
 let dbp: Promise<IDBPDatabase> | null = null
 const db = () =>
-  (dbp ??= openDB('aarogyavoice', 1, {
+  (dbp ??= openDB(dbName(current), 1, {
     upgrade(d, _old, _new, tx) {
       for (const s of STORES) d.createObjectStore(s, { keyPath: 'id' })
-      const seed = demoData()
-      for (const [store, rows] of Object.entries(seed)) for (const r of rows as any[]) tx.objectStore(store).put(r)
+      if (current !== DEMO_ID) return
+      for (const [store, rows] of Object.entries(demoData())) for (const r of rows as any[]) tx.objectStore(store as Store).put(r)
     },
   }))
+
+/** Switches every read and write to this person's records. */
+export function useProfile(id: string) {
+  if (id === current) return
+  dbp?.then((d) => d.close())
+  current = id
+  dbp = null
+}
+
+const index = () => openDB('aarogyavoice-profiles', 1, { upgrade: (d) => { d.createObjectStore('profiles', { keyPath: 'id' }) } })
+
+export async function listProfiles(): Promise<ProfileMeta[]> {
+  const saved = ((await (await index()).getAll('profiles')) as ProfileMeta[]).sort((a, b) => b.createdAt - a.createdAt)
+  return [...saved, { id: DEMO_ID, name: 'Sharma ji (demo)', createdAt: 0 }]
+}
+
+export async function createProfile(p: Omit<Profile, 'id'>, meds: Omit<Medicine, 'id' | 'createdAt'>[]): Promise<string> {
+  const id = uid()
+  await (await index()).put('profiles', { id, name: p.name, createdAt: Date.now() })
+  useProfile(id)
+  const d = await db()
+  const tx = d.transaction(['profile', 'medicines'], 'readwrite')
+  tx.objectStore('profile').put({ id: 'me', ...p })
+  for (const m of meds) tx.objectStore('medicines').put({ id: uid(), createdAt: Date.now(), ...m })
+  await tx.done
+  return id
+}
+
+/** Deletes this person's records from the phone. The demo patient is only emptied. */
+export async function removeProfile(id: string) {
+  if (id === DEMO_ID) return deleteAll()
+  await (await index()).delete('profiles', id)
+  if (current === id) { (await db()).close(); dbp = null; current = DEMO_ID }
+  await new Promise((r) => { const req = indexedDB.deleteDatabase(dbName(id)); req.onsuccess = req.onerror = req.onblocked = r })
+}
 
 export const uid = () => crypto.randomUUID()
 
@@ -72,7 +111,7 @@ export async function undoLast(): Promise<Store | null> {
 export async function exportAll(): Promise<string> {
   const d = await db()
   const out: Record<string, unknown[]> = {}
-  for (const s of STORES) out[s] = (await d.getAll(s)).map(({ file, ...r }: any) => r) // original files stay on the device
+  for (const s of STORES) out[s] = (await d.getAll(s)).map(({ file, medsPhoto, ...r }: any) => r) // photos and original files stay on the device
   return JSON.stringify({ app: 'AarogyaVoice', exportedAt: new Date().toISOString(), ...out }, null, 2)
 }
 

@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Data, Medicine } from '../core/db'
 import { flag } from '../core/guards'
 import { localDate } from '../core/reminders'
-import { L, TIME_LABEL, foodText, timesText, type Lang } from '../core/turn'
-import { fmtDate, reportsNewestFirst, summary, timeline, valuesOf, type Item } from '../core/vault'
+import { L, TIME_LABEL, type Lang } from '../core/turn'
+import { fmtDate, medLabel, medTimes, reportsNewestFirst, summary, timeline, valuesOf, type Item } from '../core/vault'
 
 export type Tab = 'symptoms' | 'medicines' | 'reports' | 'timeline'
 
@@ -25,7 +25,13 @@ interface Props {
   tab: Tab; setTab: (t: Tab) => void; data: Data; lang: Lang
   selectedReport: string | null; setSelectedReport: (id: string) => void
   onUpload: (f: File) => void; onSample: () => void; onExplain: (id: string) => void; onRemind: (m: Medicine) => void
-  onPrint: (id: string) => void; onSummary: () => void; onExport: () => void; onDeleteAll: () => void; onLoadDemo: () => void
+  onPrint: (id: string) => void; onSummary: () => void; onExport: () => void; onDeleteAll: () => void; onLoadDemo?: () => void
+}
+
+function BlobImage({ blob, alt }: { blob: Blob; alt: string }) {
+  const [url, setUrl] = useState('')
+  useEffect(() => { const u = URL.createObjectURL(blob); setUrl(u); return () => URL.revokeObjectURL(u) }, [blob])
+  return url ? <img src={url} alt={alt} style={{ maxWidth: '100%', maxHeight: 220, borderRadius: 16, display: 'block' }} /> : null
 }
 
 export function Panels(p: Props) {
@@ -67,9 +73,10 @@ function Symptoms({ data, lang, onPrint }: Props) {
             <dt>{L(lang, 'Complaint', 'तकलीफ़')}</dt><dd>{s.complaint}</dd>
             <dt>{L(lang, 'Since', 'कब से')}</dt><dd>{s.since}</dd>
             <dt>{L(lang, 'Severity', 'तेज़ी')}</dt><dd>{s.severity}/10</dd>
-            <dt>{L(lang, 'Other symptoms', 'और तकलीफ़')}</dt><dd>{s.other}</dd>
-            <dt>{L(lang, 'Medicines taken', 'ली गई दवाई')}</dt><dd>{s.meds}</dd>
+            <dt>{L(lang, 'Other symptoms', 'और तकलीफ़')}</dt><dd>{s.other === 'None' ? L(lang, 'None', 'कोई नहीं') : s.other}</dd>
+            <dt>{L(lang, 'Medicines taken', 'ली गई दवाई')}</dt><dd>{s.meds === 'None' ? L(lang, 'None', 'कोई नहीं') : s.meds}</dd>
           </dl>
+          {s.medsPhoto && <BlobImage blob={s.medsPhoto} alt={L(lang, 'Photo of medicines taken', 'ली गई दवाइयों की फ़ोटो')} />}
           <button className="btn no-print" onClick={() => onPrint(`sym-${s.id}`)}>🖨 {L(lang, 'Print / Save PDF', 'प्रिंट / PDF')}</button>
         </section>
       ))}
@@ -95,8 +102,8 @@ function Medicines({ data, lang, onRemind }: Props) {
         <div className="item" key={m.id}>
           <div className="icon" aria-hidden="true">💊</div>
           <div style={{ flex: 1 }}>
-            <h3>{m.name} {m.dose} mg</h3>
-            <p>{timesText(m.times, lang)}{foodText(m.food, lang)}</p>
+            <h3>{medLabel(m)}</h3>
+            <p>{medTimes(m, lang)}</p>
             <div className="row" style={{ marginTop: 6, gap: 6 }}>
               {m.times.map((slot) => {
                 const log = data.doseLogs.find((l) => l.medId === m.id && l.date === today && l.slot === slot)
@@ -106,7 +113,7 @@ function Medicines({ data, lang, onRemind }: Props) {
               })}
             </div>
           </div>
-          <button className="btn" onClick={() => onRemind(m)} title="Demo: play the reminder now">🔔 {L(lang, 'Remind now', 'अभी याद दिलाएँ')}</button>
+          {m.times.length > 0 && <button className="btn" onClick={() => onRemind(m)} title="Demo: play the reminder now">🔔 {L(lang, 'Remind now', 'अभी याद दिलाएँ')}</button>}
         </div>
       ))}
       {perm === 'default' && (
@@ -193,7 +200,7 @@ function Timeline({ data, lang, onSummary, onExport, onDeleteAll, onLoadDemo, se
         </button>
       ))}
       {!items.length && <p className="muted">{q ? L(lang, 'Nothing found.', 'कुछ नहीं मिला।') : L(lang, 'No records on this device.', 'इस फ़ोन में कोई रिकॉर्ड नहीं।')}</p>}
-      {!data.medicines.length && !data.labReports.length && <button className="btn" onClick={onLoadDemo}>{L(lang, 'Load demo data', 'डेमो डेटा लोड करें')}</button>}
+      {onLoadDemo && !data.medicines.length && !data.labReports.length && <button className="btn" onClick={onLoadDemo}>{L(lang, 'Load demo data', 'डेमो डेटा लोड करें')}</button>}
     </section>
   )
 }
@@ -205,10 +212,11 @@ export function Summary({ data, lang, onClose, onPrint }: { data: Data; lang: La
     <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="sum">
       <div className="card" id="summary">
         <h2 id="sum" style={{ marginTop: 0 }}>📋 {L(lang, 'Summary for the doctor', 'डॉक्टर के लिए सारांश')}</h2>
-        <p className="muted small">{p?.name}{p?.age ? `, ${p.age}` : ''}{p?.conditions.length ? ` · ${p.conditions.join(', ')}` : ''} · {fmtDate(Date.now(), lang)}</p>
+        <p className="muted small">{p?.name}{p?.age ? `, ${p.age}` : ''}{p?.heightCm ? ` · ${p.heightCm} cm` : ''}{p?.weightKg ? ` · ${p.weightKg} kg` : ''}{p?.conditions.length ? ` · ${p.conditions.join(', ')}` : ''} · {fmtDate(Date.now(), lang)}</p>
 
         <h3>{L(lang, 'Current medicines', 'अभी की दवाइयाँ')}</h3>
-        <ul>{s.medicines.map((m) => <li key={m.id}>{m.name} {m.dose} mg: {timesText(m.times, lang)}{foodText(m.food, lang)}</li>)}</ul>
+        <ul>{s.medicines.map((m) => <li key={m.id}>{medLabel(m)}: {medTimes(m, lang)}</li>)}</ul>
+        {p?.medicationsText && <p className="small muted">{L(lang, 'Patient said: ', 'मरीज़ ने बताया: ')}{p.medicationsText}</p>}
 
         <h3>{L(lang, 'Doses (last 30 days)', 'खुराक (पिछले 30 दिन)')}</h3>
         <p>{L(lang, `${s.taken} taken, ${s.missed.length} missed`, `${s.taken} ली, ${s.missed.length} छूटीं`)}

@@ -32,8 +32,10 @@ npm ci && npm run build && npm start
 
 The app opens with a demo patient, **Sharma ji (64, diabetes and high BP)**, who has 2 medicines and 2 past lab reports.
 
-1. **Onboarding:** "Namaste… Hindi ya English?" Tap **हिंदी**.
-2. **Symptom (F1):** tap the mic and say *"Pet mein dard hai"*. Answer the 4 follow-ups one at a time (*"do din se"*, *"saat"*, *"ulti bhi"*, *"nahi"*). It reads everything back ("7/10, सात, seven"). Say *"haan"*. A doctor card appears and can be printed or saved as PDF.
+1. **Onboarding:** "Namaste… Hindi ya English?" Tap **हिंदी**. Then "Are you a new user, or do you already have a profile?"
+   - **Existing:** say *"purani profile hai"* and then *"Sharma ji"* (or tap). This opens the demo patient.
+   - **New user:** it asks your name, age, height, weight, medical conditions and current medicines, one at a time, by voice. Any answer can be typed instead, and after 2 unclear answers it asks you to type. It reads everything back, and *"haan"* creates the profile. Each profile's records are kept separately on the phone; use **👤 Switch** at the top to change user.
+2. **Symptom (F1):** tap the mic and say *"Pet mein dard hai"*. Answer the 4 follow-ups one at a time (*"do din se"*, *"saat"*, *"ulti bhi"*, *"nahi"*). For "which medicines did you take?" you can speak, type, or tap **📷 Take a photo** of the strips; the photo is saved on the doctor card. It reads everything back ("7/10, सात, seven"). Say *"haan"*. A doctor card appears and can be printed or saved as PDF.
 3. **Medicine (F2):** say *"Metoprolol 50 subah khane ke baad"*. It reads the dose back both ways and saves on "haan". Say *"galat hai"* and the last save is undone.
 4. **Reminder:** on the Medicines tab, tap **🔔 Remind now**. "Metformin 500 mg… le li?" Say *"haan"* (logged as taken) or *"baad mein"* (asks again in 15 minutes). No answer twice marks the dose missed.
 5. **Lab report (F3):** on the Reports tab, tap **Try sample report**. HbA1c 8.1 is flagged amber, and it says aloud "pichhli baar 7.4 tha, badha hai… apne doctor se baat karein".
@@ -54,6 +56,7 @@ Every spoken reply is also shown as text, and everything can be done by tapping 
 | Unreadable upload | Says it couldn't read test names, values and ranges, and asks for a clearer PDF. |
 | Chest pain, breathlessness, fainting | Stops the flow and shows "see a doctor now / call 112". This check runs on the device before anything else. |
 | "Galat hai" / "undo" | Reverses the last save. |
+| No Hindi voice installed on the device | Speaks the Hindi line in Latin letters with an Indian-English voice, so the whole sentence is still read aloud. |
 
 ## Privacy (accurate wording)
 
