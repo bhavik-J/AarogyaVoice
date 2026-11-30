@@ -1,0 +1,13 @@
+0.5|AarogyaVoice. One conversation. Your entire healthcare journey.
+6.5|Meet Sharma ji, sixty four, with diabetes and BP. His health lives in papers and memory.
+12.5|He chooses Hindi. The app asks, are you a new user, or do you have a profile? He just says his name, and his profile opens.
+27.5|He says, pet mein dard hai. The app asks one follow-up at a time: since when, how bad from one to ten, any other symptoms, and which medicines he took. His words stay on screen for a second, so he can check them.
+50|Then it reads everything back, with numbers in Hindi and English, and saves only when he says haan.
+60.5|Adding a medicine is one sentence. The name is matched even if misheard, and the dose is read back both ways.
+71.5|Wrong? Just say galat hai, and it is undone.
+77.5|At dose time, it asks out loud, le li? Haan marks it taken. Baad mein reminds again in fifteen minutes.
+87|Lab reports are read on the phone. Out of range values are flagged, compared with the last report, and explained in plain words, always ending with, talk to your doctor.
+101|Meri last sugar report kab thi? The answer comes from his own records, with the date and the source, and a one page summary is ready for the doctor.
+115.5|Chest pain or breathlessness stops everything, and shows, call one one two. The app never diagnoses.
+124|A new user, Priya, sets up her profile completely by voice: name, age, height, weight, conditions, and medicines. If an answer is unclear, it asks again, and typing is always available. Each person's records stay separately on the phone.
+164.5|AarogyaVoice. Records stay on your device, and it works even without an AI key. Built for Bharat.
