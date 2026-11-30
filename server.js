@@ -1,0 +1,94 @@
+// AarogyaVoice server: serves the built app and one AI endpoint. No database, no logs of what users say.
+// Starts without any key: /api/turn then answers 503 and the app uses its built-in voice rules.
+import { createServer } from 'node:http'
+import { readFile, stat } from 'node:fs/promises'
+import { extname, join, normalize, resolve } from 'node:path'
+
+const PORT = Number(process.env.PORT) || 3000
+const KEY = process.env.ANTHROPIC_API_KEY?.trim()
+const AI_ON = !!KEY && !KEY.startsWith('your-')
+const MODEL = process.env.AI_MODEL || 'claude-haiku-5-5'
+const DIST = resolve('dist')
+const TYPES = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css',
+  '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon',
+  '.pdf': 'application/pdf', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json',
+}
+
+const SYSTEM = `You understand one spoken sentence for AarogyaVoice, a health records helper for Indian patients.
+Input may be Hindi (Devanagari), English or Hinglish, with accents and misspelt medicine names.
+Reply with ONLY a JSON object: {"intent": "symptom|medicine|report|history|undo|confirm|deny|unclear",
+"slots": {...}, "red_flag": boolean}.
+Slots: symptom → complaint, since, severity (1-10 number), other, meds. medicine → name (English generic or brand),
+dose (number, mg), times (array of "morning","afternoon","evening","night"), food ("after"|"before").
+history → topic ("sugar"|"bp"|"report"|"medicine"|"symptom"|"doses"|"summary").
+If ctx.ask is set, the sentence answers that slot of the ctx.intent flow: return that intent and fill that slot
+("nahi"/"no" for other or meds means "None"). If ctx.options is set, pick one of them as name.
+red_flag is true for chest pain, breathlessness, fainting or stroke signs.
+Never diagnose, never suggest medicines or doses. Only extract what was said.`
+
+async function readBody(req, limit = 4096) {
+  let body = ''
+  for await (const chunk of req) {
+    body += chunk
+    if (body.length > limit) throw new Error('too large')
+  }
+  return body
+}
+
+function json(res, status, obj) {
+  res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+  res.end(JSON.stringify(obj))
+}
+
+async function turn(req, res) {
+  if (!AI_ON) return json(res, 503, { error: 'key_not_set', message: 'AI key not set. The app uses basic voice mode.' })
+  let input
+  try { input = JSON.parse(await readBody(req)) } catch { return json(res, 400, { error: 'bad_request' }) }
+  const text = typeof input?.text === 'string' ? input.text.slice(0, 500) : ''
+  if (!text.trim()) return json(res, 400, { error: 'empty' })
+  const ctx = { intent: input.ctx?.intent, ask: input.ctx?.ask, options: Array.isArray(input.ctx?.options) ? input.ctx.options.slice(0, 3) : undefined }
+  try {
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'x-api-key': KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+      body: JSON.stringify({ model: MODEL, max_tokens: 300, system: SYSTEM, messages: [{ role: 'user', content: JSON.stringify({ text, ctx }) }] }),
+      signal: AbortSignal.timeout(7000),
+    })
+    if (!r.ok) return json(res, 502, { error: 'ai_error', status: r.status })
+    const data = await r.json()
+    const out = data.content?.find((c) => c.type === 'text')?.text ?? ''
+    const match = out.match(/\{[\s\S]*\}/)
+    json(res, 200, JSON.parse(match ? match[0] : '{}'))
+  } catch {
+    json(res, 502, { error: 'ai_unavailable' })
+  }
+}
+
+async function serveStatic(req, res) {
+  let path
+  try { path = decodeURIComponent(new URL(req.url, 'http://x').pathname) } catch { return json(res, 400, { error: 'bad_url' }) }
+  let file = normalize(join(DIST, path))
+  if (!file.startsWith(DIST)) return json(res, 403, { error: 'forbidden' })
+  try {
+    if ((await stat(file)).isDirectory()) file = join(file, 'index.html')
+  } catch {
+    file = join(DIST, 'index.html') // single-page app: unknown paths show the app
+  }
+  try {
+    const body = await readFile(file)
+    const cache = file.includes(`${DIST}/assets/`) ? 'public, max-age=31536000, immutable' : 'no-cache'
+    res.writeHead(200, { 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream', 'Cache-Control': cache })
+    res.end(body)
+  } catch {
+    res.writeHead(500, { 'Content-Type': 'text/plain' })
+    res.end('App not built. Run "npm run build" first.')
+  }
+}
+
+createServer((req, res) => {
+  if (req.url === '/api/health') return json(res, 200, { ok: true, ai: AI_ON })
+  if (req.url === '/api/turn' && req.method === 'POST') return turn(req, res)
+  if (req.method === 'GET' || req.method === 'HEAD') return serveStatic(req, res)
+  json(res, 405, { error: 'method_not_allowed' })
+}).listen(PORT, () => console.log(`AarogyaVoice on http://localhost:${PORT} (AI ${AI_ON ? 'on' : 'off: basic voice mode'})`))

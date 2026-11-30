@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest'
+import { bothWays, firstNumber, flag, isRedFlag, lowConfidence, matchMedicine, translit } from './guards'
+import { parseRules, type Ctx } from './rules'
+import { step, type Flow } from './turn'
+import { parseRows, explain } from './reports'
+import { dueNow, reminderReply } from './reminders'
+import { answer, summary } from './vault'
+import { demoData } from '../data/demo'
+import type { Data } from './db'
+
+const ctx: Ctx = { myMeds: [] }
+
+describe('guards', () => {
+  it('fuzzy-matches misheard medicine names', () => {
+    expect(matchMedicine('metformeen')).toEqual(['Metformin'])
+    expect(matchMedicine(translit('मेटफॉर्मिन'))).toEqual(['Metformin'])
+    expect(matchMedicine('metropol')).toContain('Metoprolol')
+    expect(matchMedicine('hello')).toEqual([])
+  })
+  it('reads numbers back both ways', () => {
+    expect(bothWays(500)).toBe('पाँच सौ, five hundred')
+    expect(bothWays(5)).toBe('पाँच, five')
+    expect(bothWays(850)).toBe('आठ सौ पचास, eight hundred fifty')
+  })
+  it('catches red flags in Hindi, Hinglish and English', () => {
+    expect(isRedFlag('seene mein dard ho raha hai')).toBe(true)
+    expect(isRedFlag('सीने में दर्द है')).toBe(true)
+    expect(isRedFlag('I have chest pain')).toBe(true)
+    expect(isRedFlag('saans lene mein dikkat')).toBe(true)
+    expect(isRedFlag('pet mein dard hai')).toBe(false)
+  })
+  it('transliterates Devanagari for matching', () => {
+    expect(translit('पेट में दर्द है')).toBe('pet men dard hai')
+    expect(translit('हाँ')).toBe('han')
+  })
+  it('parses spoken numbers and flags ranges', () => {
+    expect(firstNumber('paanch sau')).toBe(500)
+    expect(firstNumber('saat')).toBe(7)
+    expect(firstNumber('Metformin 500')).toBe(500)
+    expect(flag(8.1, 4, 5.6)).toBe('high')
+    expect(flag(5, 4, 5.6)).toBe('normal')
+    expect(lowConfidence(0.5)).toBe(true)
+    expect(lowConfidence(0)).toBe(false)
+    expect(lowConfidence(0.9)).toBe(false)
+  })
+})
+
+describe('rules + state machine', () => {
+  it('runs the full symptom flow and saves only after "haan"', () => {
+    let p = parseRules('pet mein dard hai', ctx)
+    expect(p.intent).toBe('symptom')
+    let s = step(null, p, 'hi')
+    expect(s.mode).toBe('CLARIFYING')
+    expect(s.flow?.ask).toBe('since')
+    const answers = ['do din se', 'saat', 'ulti bhi', 'nahi']
+    for (const a of answers) {
+      const f = s.flow as Flow
+      s = step(f, parseRules(a, { ...ctx, intent: f.intent, ask: f.ask }), 'hi')
+    }
+    expect(s.mode).toBe('CONFIRMING')
+    expect(s.flow?.slots).toMatchObject({ complaint: 'pet mein dard hai', since: 'do din se', severity: 7, other: 'ulti bhi', meds: 'None' })
+    expect(s.action).toBeUndefined()
+    s = step(s.flow, parseRules('haan', { ...ctx, confirming: true }), 'hi')
+    expect(s.mode).toBe('SAVED')
+    expect(s.action?.type).toBe('save')
+  })
+
+  it('understands a full medicine sentence and reads the dose back', () => {
+    const p = parseRules('Metformin 500 add karo, subah aur raat khane ke baad', ctx)
+    expect(p.intent).toBe('medicine')
+    expect(p.slots).toMatchObject({ name: 'Metformin', dose: 500, times: ['morning', 'night'], food: 'after' })
+    const s = step(null, p, 'hi')
+    expect(s.mode).toBe('CONFIRMING')
+    expect(s.say).toContain('पाँच सौ, five hundred')
+  })
+
+  it('asks "A ya B?" when the medicine name is ambiguous, and cancels on "nahi"', () => {
+    let s = step(null, { intent: 'medicine', language: 'hi', red_flag: false, slots: { nameOptions: ['Metformin', 'Metoprolol'], dose: 50, times: ['morning'] } }, 'hi')
+    expect(s.flow?.ask).toBe('name')
+    expect(s.say).toBe('Metformin या Metoprolol?')
+    const f = s.flow!
+    s = step(f, parseRules('dusri wali', { ...ctx, intent: f.intent, ask: f.ask, options: f.options }), 'hi')
+    expect(s.mode).toBe('CONFIRMING')
+    expect(s.flow?.slots.name).toBe('Metoprolol')
+    const no = step(s.flow, parseRules('nahi galat hai', { ...ctx, confirming: true }), 'hi')
+    expect(no.mode).toBe('IDLE')
+    expect(no.action).toBeUndefined()
+  })
+
+  it('routes history, report, undo and red flags', () => {
+    expect(parseRules('Meri last sugar report kab thi?', ctx)).toMatchObject({ intent: 'history', slots: { topic: 'sugar' } })
+    expect(parseRules('मेरी लास्ट शुगर रिपोर्ट कब थी', ctx)).toMatchObject({ intent: 'history', slots: { topic: 'sugar' } })
+    expect(parseRules('report samjhao', ctx).intent).toBe('report')
+    expect(parseRules('मेरी दवाइयाँ कौन सी हैं', ctx)).toMatchObject({ intent: 'history', slots: { topic: 'medicine' } })
+    expect(parseRules('undo', ctx).intent).toBe('undo')
+    expect(step(null, parseRules('seene mein dard hai', ctx), 'hi').mode).toBe('RED_FLAG')
+    expect(step(null, parseRules('blah blah', ctx), 'en').mode).toBe('IDLE')
+  })
+})
+
+describe('reports', () => {
+  it('parses rows with the report\'s own ranges and explains against the previous report', () => {
+    const rows = parseRows(['Patient: Sharma ji  Age 64', 'HbA1c 8.1 % 4.0 - 5.6', 'Fasting Glucose 156 mg/dL 70-100', 'Creatinine 1.1 mg/dL 0.7 - 1.3', 'LDL Cholesterol 124 mg/dL < 100'])
+    expect(rows).toHaveLength(4)
+    expect(rows[0]).toMatchObject({ name: 'HbA1c', value: 8.1, unit: '%', lo: 4, hi: 5.6 })
+    expect(rows[3]).toMatchObject({ name: 'LDL Cholesterol', hi: 100 })
+    const cur = rows.map((r, i) => ({ ...r, id: `${i}`, createdAt: 0, reportId: 'x' }))
+    const prev = [{ id: 'p', createdAt: 0, reportId: 'y', name: 'HbA1c', value: 7.4, unit: '%', lo: 4, hi: 5.6 }]
+    const text = explain(cur, prev, 'en')
+    expect(text).toContain('HbA1c is 8.1 %')
+    expect(text).toContain('up from 7.4')
+    expect(text).not.toContain('Creatinine')
+    expect(text.endsWith('Please talk to your doctor about this.')).toBe(true)
+  })
+})
+
+describe('vault + reminders', () => {
+  const seed = demoData()
+  const data = { ...seed, profile: seed.profile[0] } as unknown as Data
+  it('answers the last sugar report with its date and source', () => {
+    const a = answer('sugar', data, 'en')
+    expect(a.ref).toBe('demo-report-2')
+    expect(a.say).toContain('HbA1c 7.4 %')
+  })
+  it('builds the doctor summary', () => {
+    const s = summary(data)
+    expect(s.medicines).toHaveLength(2)
+    expect(s.missed).toHaveLength(1)
+    expect(s.labs.find((v) => v.name === 'HbA1c')).toMatchObject({ value: 7.4, prev: 7.9, flag: 'high' })
+  })
+  it('finds due doses and understands replies', () => {
+    const at9 = new Date(); at9.setHours(9, 0, 0, 0)
+    const due = dueNow(data.medicines, [], at9, {})
+    expect(due.map((d) => d.med.name)).toEqual(['Metformin', 'Amlodipine'])
+    expect(dueNow(data.medicines, [], at9, { [due[0].key]: { attempts: 1, snoozeUntil: at9.getTime() + 1 } })).toHaveLength(1)
+    expect(reminderReply('haan le li')).toBe('taken')
+    expect(reminderReply('baad mein')).toBe('snooze')
+    expect(reminderReply('हाँ')).toBe('taken')
+  })
+})

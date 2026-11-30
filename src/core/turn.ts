@@ -1,0 +1,109 @@
+// The conversation state machine: IDLE → LISTENING → CLARIFYING → CONFIRMING → SAVED (+ RED_FLAG).
+// Pure: takes the current flow and one understood utterance, returns what to say and do next.
+import { bothWays } from './guards'
+import type { Parsed, TimeSlot } from './rules'
+
+export type Lang = 'hi' | 'en'
+export type Mode = 'IDLE' | 'LISTENING' | 'CLARIFYING' | 'CONFIRMING' | 'SAVED' | 'RED_FLAG'
+export interface Flow {
+  intent: 'symptom' | 'medicine'
+  slots: Record<string, any>
+  ask?: string
+  options?: string[]
+  confirming?: boolean
+}
+export type Action =
+  | { type: 'save'; flow: Flow }
+  | { type: 'undo' }
+  | { type: 'history'; topic: string }
+  | { type: 'report' }
+export interface Step { mode: Mode; flow: Flow | null; say: string; action?: Action }
+
+export const L = (lang: Lang, en: string, hi: string) => (lang === 'en' ? en : hi)
+
+const REQUIRED = { symptom: ['complaint', 'since', 'severity', 'other', 'meds'], medicine: ['name', 'dose', 'times'] }
+
+const QUESTION: Record<string, [string, string]> = {
+  complaint: ['What is troubling you?', 'क्या तकलीफ़ है? बताइए।'],
+  since: ['Since when have you had this?', 'यह कब से हो रहा है?'],
+  severity: ['On a scale of 1 to 10, how bad is it?', 'एक से दस में, तकलीफ़ कितनी है?'],
+  other: ['Any other symptoms?', 'कोई और तकलीफ़ भी है?'],
+  meds: ['Have you taken any medicine for it?', 'इसके लिए कोई दवाई ली है?'],
+  name: ['Which medicine?', 'कौन सी दवाई?'],
+  dose: ['How many mg?', 'कितने mg की?'],
+  times: ['When do you take it: morning, afternoon or night?', 'कब लेनी है: सुबह, दोपहर या रात?'],
+}
+
+export const TIME_LABEL: Record<TimeSlot, [string, string]> = {
+  morning: ['morning', 'सुबह'], afternoon: ['afternoon', 'दोपहर'], evening: ['evening', 'शाम'], night: ['night', 'रात'],
+}
+export const timesText = (times: TimeSlot[], lang: Lang) =>
+  times.map((s) => L(lang, ...TIME_LABEL[s])).join(L(lang, ' and ', ' और '))
+export const foodText = (food: string | undefined, lang: Lang) =>
+  food === 'after' ? L(lang, ', after food', ', खाने के बाद') : food === 'before' ? L(lang, ', before food', ', खाने से पहले') : ''
+
+export const SAY = {
+  saved: (l: Lang) => L(l, 'Saved. Say "undo" if it is wrong.', 'सेव हो गया। ग़लत हो तो "undo" बोलिए।'),
+  cancelled: (l: Lang) => L(l, 'Okay, nothing was saved.', 'ठीक है, कुछ सेव नहीं किया।'),
+  yesNo: (l: Lang) => L(l, 'Please say "yes" or "no".', 'कृपया "हाँ" या "नहीं" बोलिए।'),
+  unclear: (l: Lang) => L(l, "Sorry, I didn't get that. Tell me a symptom, add a medicine, or ask about a report or your history.",
+    'मैं समझ नहीं पाई। तकलीफ़ बताइए, दवाई जोड़िए, या रिपोर्ट और पुराना रिकॉर्ड पूछिए।'),
+  redFlag: (l: Lang) => L(l, 'This could be serious. Please see a doctor now or call 112.',
+    'यह गंभीर हो सकता है। अभी डॉक्टर को दिखाइए या 112 पर कॉल कीजिए।'),
+}
+
+export function readBack(f: Flow, lang: Lang): string {
+  const s = f.slots
+  if (f.intent === 'medicine') {
+    return L(lang,
+      `${s.name} ${s.dose} mg (${bothWays(s.dose)}), ${timesText(s.times, lang)}${foodText(s.food, lang)}. Is that right?`,
+      `${s.name} ${s.dose} mg (${bothWays(s.dose)}), ${timesText(s.times, lang)}${foodText(s.food, lang)}। सही है?`)
+  }
+  return L(lang,
+    `${s.complaint}. Since: ${s.since}. Severity ${s.severity} out of 10 (${bothWays(s.severity)}). Other symptoms: ${s.other}. Medicines taken: ${s.meds}. Shall I save this?`,
+    `${s.complaint}। कब से: ${s.since}। तकलीफ़ ${s.severity}/10 (${bothWays(s.severity)})। और तकलीफ़: ${s.other === 'None' ? 'कोई नहीं' : s.other}। दवाई: ${s.meds === 'None' ? 'कोई नहीं' : s.meds}। सेव करूँ?`)
+}
+
+const empty = (v: any) => v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)
+
+export function advance(flow: Flow, lang: Lang): Step {
+  const { slots } = flow
+  if (flow.intent === 'medicine' && slots.nameOptions?.length > 1 && !slots.name) {
+    const [a, b] = slots.nameOptions
+    return { mode: 'CLARIFYING', flow: { ...flow, ask: 'name', options: slots.nameOptions }, say: L(lang, `${a} or ${b}?`, `${a} या ${b}?`) }
+  }
+  const missing = REQUIRED[flow.intent].find((k) => empty(slots[k]))
+  if (missing) {
+    const [en, hi] = QUESTION[missing]
+    return { mode: 'CLARIFYING', flow: { ...flow, ask: missing, options: undefined, confirming: false }, say: L(lang, en, hi) }
+  }
+  const done = { ...flow, ask: undefined, options: undefined, confirming: true }
+  return { mode: 'CONFIRMING', flow: done, say: readBack(done, lang) }
+}
+
+export function step(flow: Flow | null, p: Parsed, lang: Lang): Step {
+  if (p.red_flag) return { mode: 'RED_FLAG', flow: null, say: SAY.redFlag(lang) }
+
+  if (flow?.confirming) {
+    if (p.intent === 'confirm') return { mode: 'SAVED', flow: null, say: SAY.saved(lang), action: { type: 'save', flow } }
+    if (p.intent === 'deny') return { mode: 'IDLE', flow: null, say: SAY.cancelled(lang) }
+    return { mode: 'CONFIRMING', flow, say: SAY.yesNo(lang) }
+  }
+
+  if (flow) {
+    if (p.intent === 'deny') return { mode: 'IDLE', flow: null, say: SAY.cancelled(lang) }
+    const slots = { ...flow.slots }
+    for (const [k, v] of Object.entries(p.slots ?? {})) if (!empty(v)) slots[k] = v
+    if (p.slots?.name) delete slots.nameOptions
+    return advance({ intent: flow.intent, slots }, lang)
+  }
+
+  switch (p.intent) {
+    case 'undo': return { mode: 'IDLE', flow: null, say: '', action: { type: 'undo' } }
+    case 'history': return { mode: 'IDLE', flow: null, say: '', action: { type: 'history', topic: p.slots?.topic ?? 'summary' } }
+    case 'report': return { mode: 'IDLE', flow: null, say: '', action: { type: 'report' } }
+    case 'symptom':
+    case 'medicine': return advance({ intent: p.intent, slots: p.slots ?? {} }, lang)
+    default: return { mode: 'IDLE', flow: null, say: SAY.unclear(lang) }
+  }
+}

@@ -1,0 +1,474 @@
+import { useEffect, useRef, useState } from 'react'
+import * as db from './core/db'
+import { isRedFlag, lowConfidence, norm } from './core/guards'
+import { checkAI, understand } from './core/llm'
+import { dueNow, reminderReply, SNOOZE_MS, type Due, type ReminderState } from './core/reminders'
+import { explain, parseRows, pdfLines } from './core/reports'
+import { canListen, listen, speak, stopSpeaking } from './core/speech'
+import { foodText, L, SAY, step, type Action, type Flow, type Lang, type Mode } from './core/turn'
+import { answer, reportsNewestFirst, valuesOf } from './core/vault'
+import { MicIcon, Panels, Summary, type Tab } from './ui/Panels'
+
+export default function App() {
+  const [data, setData] = useState<db.Data | null>(null)
+  const [ai, setAi] = useState(false)
+  const [mode, setMode] = useState<Mode>('IDLE')
+  const [flow, setFlow] = useState<Flow | null>(null)
+  const [you, setYou] = useState('')
+  const [bot, setBot] = useState('')
+  const [interim, setInterim] = useState('')
+  const [typed, setTyped] = useState('')
+  const [unsure, setUnsure] = useState<string | null>(null)
+  const [tab, setTab] = useState<Tab>('symptoms')
+  const [toast, setToast] = useState<string | null>(null)
+  const [redFlag, setRedFlag] = useState(false)
+  const [showSummary, setShowSummary] = useState(false)
+  const [selectedReport, setSelectedReport] = useState<string | null>(null)
+  const [reminder, setReminder] = useState<Due | null>(null)
+
+  const lang: Lang = data?.profile?.lang ?? 'hi'
+  // Speech callbacks fire later; they read the latest state from here instead of a stale closure.
+  const S = useRef({ data, flow, reminder, lang, ai })
+  S.current = { data, flow, reminder, lang, ai }
+  const remState = useRef<ReminderState>({})
+  const fails = useRef(0)
+  const silences = useRef(0)
+  const voice = useRef(false)
+  const stopListening = useRef<(() => void) | null>(null)
+  const typedRef = useRef<HTMLInputElement>(null)
+
+  const refresh = async () => { const d = await db.loadAll(); setData(d); return d }
+  useEffect(() => { refresh(); checkAI().then(setAi) }, [])
+  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 10_000); return () => clearTimeout(t) }, [toast])
+
+  const restMode = (): Mode => { const f = S.current.flow; return f ? (f.confirming ? 'CONFIRMING' : 'CLARIFYING') : 'IDLE' }
+
+  async function say(text: string, then?: 'listen') {
+    setBot(text)
+    await speak(text, S.current.lang)
+    if (then === 'listen' && voice.current) startListening()
+  }
+
+  function startListening() {
+    const lang = S.current.lang
+    if (!canListen) {
+      setBot(L(lang, 'Voice input is not supported in this browser. Please type below.', 'इस ब्राउज़र में आवाज़ नहीं चलती। नीचे लिखिए।'))
+      typedRef.current?.focus()
+      return
+    }
+    stopSpeaking()
+    stopListening.current?.()
+    voice.current = true
+    setMode('LISTENING')
+    setInterim('')
+    stopListening.current = listen(lang, {
+      onInterim: setInterim,
+      onFinal: (text, conf) => { stopListening.current = null; setInterim(''); heard(text, conf) },
+      onSilence: () => {
+        stopListening.current = null
+        setInterim('')
+        setMode(restMode())
+        if (S.current.reminder) return reminderNoAnswer()
+        // Mid-flow, keep the open question on screen; only the idle screen shows the hints.
+        silences.current++
+        if (silences.current === 1) {
+          const prompt = L(lang, "I'm listening. Please speak.", 'मैं सुन रही हूँ, बोलिए।')
+          if (!S.current.flow) setBot(prompt)
+          speak(prompt, lang).then(() => voice.current && startListening())
+          return
+        }
+        silences.current = 0
+        if (!S.current.flow) setBot(L(lang, 'Tap the mic when you are ready.', 'जब तैयार हों, माइक दबाइए।'))
+      },
+      onError: (e) => {
+        stopListening.current = null
+        setMode(restMode())
+        setBot(e === 'not-allowed' || e === 'service-not-allowed'
+          ? L(lang, 'Microphone permission is off. Please allow it, or type below.', 'माइक की अनुमति बंद है। अनुमति दीजिए या नीचे लिखिए।')
+          : L(lang, 'Voice is not working right now. Please type below.', 'आवाज़ अभी काम नहीं कर रही। नीचे लिखिए।'))
+      },
+    })
+  }
+
+  function heard(text: string, confidence: number) {
+    const lang = S.current.lang
+    silences.current = 0
+    if (!isRedFlag(text) && lowConfidence(confidence)) {
+      setYou(text)
+      setUnsure(text)
+      setMode(restMode())
+      fails.current++
+      if (fails.current >= 2) {
+        fails.current = 0
+        voice.current = false
+        say(L(lang, "I'm having trouble hearing you. Please fix the text below, type, or use the buttons.", 'सुनने में दिक्कत हो रही है। नीचे लिखा ठीक कीजिए, लिखिए, या बटन दबाइए।'))
+        return
+      }
+      say(L(lang, 'Sorry, I did not catch that. Please say it again.', 'माफ़ कीजिए, ठीक से सुनाई नहीं दिया। दोबारा बोलिए।'), 'listen')
+      return
+    }
+    fails.current = 0
+    handleText(text)
+  }
+
+  async function handleText(text: string) {
+    const { flow, data, reminder, lang, ai } = S.current
+    if (!data || !text.trim()) return
+    setYou(text)
+    setUnsure(null)
+    if (isRedFlag(text)) return showRedFlag()
+    if (reminder) return reminderAnswer(text, reminder)
+
+    const ctx = { intent: flow?.intent, ask: flow?.ask, options: flow?.options, confirming: flow?.confirming, myMeds: data.medicines.map((m) => m.name) }
+    const parsed = await understand(text, ctx, ai)
+    const s = step(flow, parsed, lang)
+    setFlow(s.flow)
+    setMode(s.mode)
+    if (s.mode === 'RED_FLAG') return showRedFlag()
+    if (s.action) await act(s.action)
+    if (s.say) await say(s.say, s.mode === 'CLARIFYING' || s.mode === 'CONFIRMING' ? 'listen' : undefined)
+  }
+
+  function showRedFlag() {
+    stopListening.current?.()
+    voice.current = false
+    setFlow(null)
+    setReminder(null)
+    setMode('RED_FLAG')
+    setRedFlag(true)
+    say(SAY.redFlag(S.current.lang))
+  }
+
+  async function act(a: Action) {
+    const { data, lang } = S.current
+    if (!data) return
+    if (a.type === 'save') {
+      const s = a.flow.slots
+      const base = { id: db.uid(), createdAt: Date.now() }
+      if (a.flow.intent === 'symptom') {
+        await db.saveUndoable('symptoms', [{ ...base, complaint: s.complaint, since: s.since, severity: s.severity, other: s.other, meds: s.meds }])
+        setTab('symptoms')
+      } else {
+        await db.saveUndoable('medicines', [{ ...base, name: s.name, dose: s.dose, times: s.times, food: s.food }])
+        setTab('medicines')
+      }
+      await refresh()
+      setToast(SAY.saved(lang))
+    } else if (a.type === 'undo') {
+      const removed = await db.undoLast()
+      await refresh()
+      setToast(null)
+      await say(removed ? L(lang, 'Done. I removed the last thing I saved.', 'ठीक है, आख़िरी सेव की गई चीज़ हटा दी।') : L(lang, 'There is nothing to undo.', 'हटाने के लिए कुछ नहीं है।'))
+    } else if (a.type === 'history') {
+      const res = answer(a.topic, data, lang)
+      if (res.ref === 'summary') setShowSummary(true)
+      else if (res.ref && data.labReports.some((r) => r.id === res.ref)) { setTab('reports'); setSelectedReport(res.ref) }
+      else if (res.ref) setTab('symptoms')
+      else if (a.topic === 'medicine' || a.topic === 'doses') setTab('medicines')
+      await say(res.say)
+    } else {
+      await explainReport()
+    }
+  }
+
+  async function explainReport(id?: string, d = S.current.data) {
+    const lang = S.current.lang
+    if (!d) return
+    const reports = reportsNewestFirst(d)
+    setTab('reports')
+    if (!reports.length) return say(L(lang, 'No reports yet. Please upload a lab report PDF.', 'अभी कोई रिपोर्ट नहीं है। लैब रिपोर्ट की PDF अपलोड कीजिए।'))
+    const i = Math.max(0, id ? reports.findIndex((r) => r.id === id) : 0)
+    setSelectedReport(reports[i].id)
+    await say(explain(valuesOf(d, reports[i].id), reports[i + 1] ? valuesOf(d, reports[i + 1].id) : [], lang))
+  }
+
+  async function onUpload(file: File) {
+    const lang = S.current.lang
+    setTab('reports')
+    if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') {
+      return say(L(lang, 'Reading photos is coming soon. For now, please upload the report as a PDF.', 'फ़ोटो पढ़ना जल्द आएगा। अभी रिपोर्ट की PDF अपलोड कीजिए।'))
+    }
+    setBot(L(lang, 'Reading your report…', 'रिपोर्ट पढ़ रही हूँ…'))
+    let lines: string[]
+    try { lines = await pdfLines(file) } catch {
+      return say(L(lang, "I couldn't open this file. Please try another PDF.", 'यह फ़ाइल नहीं खुली। दूसरी PDF आज़माइए।'))
+    }
+    const rows = parseRows(lines)
+    if (!rows.length) {
+      return say(L(lang, "I couldn't read any test name, value and range in this file. Please upload a clearer PDF.", 'इस फ़ाइल में जाँच का नाम, वैल्यू और रेंज नहीं पढ़ पाई। साफ़ PDF अपलोड कीजिए।'))
+    }
+    const dated = lines.join(' ').match(/\b(\d{1,2} [A-Za-z]{3,9} \d{4})\b/)
+    const at = dated && !isNaN(Date.parse(dated[1])) ? Date.parse(dated[1]) : Date.now()
+    const id = db.uid()
+    await db.saveUndoable('labReports', [{ id, createdAt: at, title: `Lab report (${file.name})`, fileName: file.name, file }],
+      [{ store: 'labValues', recs: rows.map((r) => ({ id: db.uid(), createdAt: at, reportId: id, ...r })) }])
+    const fresh = await refresh()
+    setToast(L(lang, `Report saved: ${rows.length} values read.`, `रिपोर्ट सेव हुई: ${rows.length} वैल्यू पढ़ीं।`))
+    await explainReport(id, fresh)
+  }
+
+  async function onSample() {
+    const blob = await (await fetch('/demo/lab-report-nov-2026.pdf')).blob()
+    onUpload(new File([blob], 'lab-report-nov-2026.pdf', { type: 'application/pdf' }))
+  }
+
+  // --- Reminders ---
+  async function startReminder(due: Due) {
+    const lang = S.current.lang
+    const st = (remState.current[due.key] ??= { attempts: 0, snoozeUntil: 0 })
+    st.attempts++
+    setReminder(due)
+    const text = L(lang, `Time for ${due.med.name} ${due.med.dose} mg${foodText(due.med.food, lang)}. Have you taken it?`,
+      `${due.med.name} ${due.med.dose} mg${foodText(due.med.food, lang)} का समय हो गया। ले ली?`)
+    if (document.hidden && 'Notification' in window && Notification.permission === 'granted') new Notification('AarogyaVoice', { body: text })
+    voice.current = true
+    await say(text, 'listen')
+  }
+
+  async function logDose(due: Due, status: 'taken' | 'missed') {
+    await db.saveUndoable('doseLogs', [{ id: db.uid(), createdAt: Date.now(), medId: due.med.id, date: due.date, slot: due.slot, status }])
+    delete remState.current[due.key]
+    setReminder(null)
+    await refresh()
+  }
+
+  async function reminderAnswer(text: string, due: Due) {
+    const lang = S.current.lang
+    const r = reminderReply(text)
+    if (r === 'taken') { await logDose(due, 'taken'); return say(L(lang, 'Noted. Thank you!', 'नोट कर लिया। धन्यवाद!')) }
+    if (r === 'snooze') {
+      remState.current[due.key].snoozeUntil = Date.now() + SNOOZE_MS
+      setReminder(null)
+      return say(L(lang, "Okay, I'll remind you in 15 minutes.", 'ठीक है, 15 मिनट बाद फिर याद दिलाऊँगी।'))
+    }
+    say(L(lang, 'Please say "yes" or "later".', 'कृपया "हाँ" या "बाद में" बोलिए।'), 'listen')
+  }
+
+  async function reminderNoAnswer() {
+    const due = S.current.reminder
+    if (!due) return
+    const lang = S.current.lang
+    if (remState.current[due.key].attempts >= 2) {
+      await logDose(due, 'missed')
+      return say(L(lang, `No answer, so I marked ${due.med.name} as missed.`, `जवाब नहीं मिला, इसलिए ${due.med.name} छूटी हुई लिख दी।`))
+    }
+    remState.current[due.key].snoozeUntil = Date.now() + SNOOZE_MS
+    setReminder(null)
+    setBot(L(lang, "No answer. I'll ask again in 15 minutes.", 'जवाब नहीं मिला। 15 मिनट बाद फिर पूछूँगी।'))
+  }
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      const { data, reminder, flow } = S.current
+      if (!data?.profile?.lang || reminder || flow || stopListening.current) return
+      const due = dueNow(data.medicines, data.doseLogs, new Date(), remState.current)[0]
+      if (due) startReminder(due)
+    }, 30_000)
+    return () => clearInterval(id)
+  }, [])
+
+  function remindNow(med: db.Medicine) {
+    const { data } = S.current
+    const date = new Date().toLocaleDateString('en-CA')
+    const slot = med.times.find((s) => !data?.doseLogs.some((l) => l.medId === med.id && l.date === date && l.slot === s)) ?? med.times[0]
+    startReminder({ med, slot, date, key: `${med.id}|${date}|${slot}` })
+  }
+
+  // --- Misc actions ---
+  function startFlow(intent: 'symptom' | 'medicine') {
+    const s = step(null, { intent, slots: {}, language: 'hi', red_flag: false }, lang)
+    setFlow(s.flow)
+    setMode(s.mode)
+    say(s.say, 'listen')
+  }
+
+  function cancelFlow() {
+    stopListening.current?.()
+    setFlow(null)
+    setMode('IDLE')
+    say(SAY.cancelled(lang))
+  }
+
+  async function setLang(l: Lang) {
+    const profile = S.current.data?.profile ?? { id: 'me' as const, name: '', age: 0, conditions: [] }
+    const first = !profile.lang
+    await db.put('profile', { ...profile, lang: l })
+    const d = await refresh()
+    S.current.lang = l
+    if (first) {
+      const name = d.profile?.name ? ` ${d.profile.name}` : ''
+      say(L(l, `Hello${name}! Tap the mic and tell me how I can help.`, `नमस्ते${name}! माइक दबाकर बताइए, क्या मदद करूँ?`))
+    }
+  }
+
+  function onboardingListen() {
+    if (!canListen) return
+    speak('नमस्ते! Hindi ya English?', 'hi').then(() => {
+      listen('hi', {
+        onInterim: () => {},
+        onFinal: (t) => setLang(/engl|inglish|angrezi|अंग्रेज़ी|इंग्लिश/i.test(t) || /\benglish\b/.test(norm(t)) ? 'en' : 'hi'),
+        onSilence: () => {},
+        onError: () => {},
+      })
+    })
+  }
+
+  function printBlock(id: string) {
+    const el = document.getElementById(id)
+    if (!el) return
+    el.classList.add('printing')
+    document.body.classList.add('print-one')
+    window.print()
+    el.classList.remove('printing')
+    document.body.classList.remove('print-one')
+  }
+
+  async function onExport() {
+    const url = URL.createObjectURL(new Blob([await db.exportAll()], { type: 'application/json' }))
+    const a = Object.assign(document.createElement('a'), { href: url, download: `aarogyavoice-${new Date().toLocaleDateString('en-CA')}.json` })
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  async function onDeleteAll() {
+    if (!confirm(L(lang, 'Delete ALL your records from this device? This cannot be undone.', 'इस फ़ोन से आपके सारे रिकॉर्ड मिटा दें? यह वापस नहीं होगा।'))) return
+    await db.deleteAll()
+    setFlow(null)
+    setSelectedReport(null)
+    await refresh()
+  }
+
+  if (!data) return <main className="app"><p className="status">…</p></main>
+
+  const statusText: Record<Mode, string> = {
+    IDLE: L(lang, 'Tap the mic and speak', 'माइक दबाकर बोलिए'),
+    LISTENING: L(lang, 'Listening…', 'सुन रही हूँ…'),
+    CLARIFYING: L(lang, 'Please answer', 'जवाब दीजिए'),
+    CONFIRMING: L(lang, 'Yes or no?', 'हाँ या नहीं?'),
+    SAVED: L(lang, 'Saved ✓', 'सेव हो गया ✓'),
+    RED_FLAG: L(lang, 'See a doctor now', 'अभी डॉक्टर को दिखाइए'),
+  }
+
+  return (
+    <main className="app">
+      <header className="top">
+        <div className="brand">
+          <h1>AarogyaVoice</h1>
+          <p>{L(lang, 'One conversation. Your entire healthcare journey.', 'एक बातचीत। आपकी पूरी सेहत का सफ़र।')}</p>
+        </div>
+        <div className="row">
+          <span className={`badge ${ai ? 'on' : ''}`} title={ai ? '' : 'Set ANTHROPIC_API_KEY to enable AI understanding'}>
+            {ai ? L(lang, 'AI on', 'AI चालू') : L(lang, 'AI key not set: basic voice mode', 'AI key नहीं: बेसिक वॉइस मोड')}
+          </span>
+          <button className="btn" onClick={() => setLang(lang === 'en' ? 'hi' : 'en')} aria-label="Switch language">
+            {lang === 'en' ? 'हिंदी' : 'English'}
+          </button>
+        </div>
+      </header>
+
+      <section className="voice" aria-live="polite">
+        <button className={`mic ${mode === 'LISTENING' ? 'live' : ''}`} onClick={() => (stopListening.current ? (stopListening.current(), stopListening.current = null, setMode(restMode())) : startListening())}
+          aria-label={mode === 'LISTENING' ? L(lang, 'Stop listening', 'सुनना बंद करें') : L(lang, 'Start speaking', 'बोलना शुरू करें')}>
+          <MicIcon />
+        </button>
+        <div className="status">{statusText[mode]}</div>
+
+        <div className="well transcript">
+          {(interim || you) && <div className="you">🗣 {interim || you}</div>}
+          <div className="bot">{bot || L(lang, 'Try: "Pet mein dard hai", "Metformin 500 add karo, subah aur raat khane ke baad", "Meri last sugar report kab thi?"',
+            'बोलकर देखिए: "पेट में दर्द है", "Metformin 500 add करो, सुबह और रात खाने के बाद", "मेरी last sugar report कब थी?"')}</div>
+        </div>
+
+        {unsure !== null && (
+          <form className="row" style={{ width: '100%' }} onSubmit={(e) => { e.preventDefault(); const t = unsure; setUnsure(null); voice.current = false; handleText(t) }}>
+            <label className="small muted" style={{ width: '100%' }}>{L(lang, 'Is this what you said? Edit it if needed:', 'क्या आपने यही कहा? ज़रूरत हो तो ठीक कीजिए:')}</label>
+            <input type="text" value={unsure} onChange={(e) => setUnsure(e.target.value)} style={{ flex: 1 }} />
+            <button className="btn primary">{L(lang, 'Use this', 'यही सही है')}</button>
+          </form>
+        )}
+
+        {mode === 'CONFIRMING' && (
+          <div className="row" role="group" aria-label="Confirm">
+            <button className="btn primary" onClick={() => { voice.current = false; handleText('haan') }}>{L(lang, 'Yes, save', 'हाँ, सेव करें')}</button>
+            <button className="btn danger" onClick={() => { voice.current = false; handleText('nahi') }}>{L(lang, 'No', 'नहीं')}</button>
+          </div>
+        )}
+        {mode === 'CLARIFYING' && <button className="btn" onClick={cancelFlow}>{L(lang, 'Cancel', 'रद्द करें')}</button>}
+        {mode === 'IDLE' && (
+          <div className="chips">
+            <button className="btn" onClick={() => startFlow('symptom')}>🤒 {L(lang, 'Tell a symptom', 'तकलीफ़ बताएँ')}</button>
+            <button className="btn" onClick={() => startFlow('medicine')}>💊 {L(lang, 'Add medicine', 'दवाई जोड़ें')}</button>
+            <button className="btn" onClick={() => explainReport()}>🧪 {L(lang, 'Explain report', 'रिपोर्ट समझें')}</button>
+            <button className="btn" onClick={() => setShowSummary(true)}>📋 {L(lang, 'Doctor summary', 'डॉक्टर सारांश')}</button>
+          </div>
+        )}
+
+        <form className="row" style={{ width: '100%' }} onSubmit={(e) => { e.preventDefault(); voice.current = false; handleText(typed); setTyped('') }}>
+          <input ref={typedRef} type="text" value={typed} onChange={(e) => setTyped(e.target.value)} style={{ flex: 1 }}
+            placeholder={L(lang, 'Or type here…', 'या यहाँ लिखिए…')} aria-label={L(lang, 'Type your message', 'अपना संदेश लिखिए')} />
+          <button className="btn primary" disabled={!typed.trim()}>{L(lang, 'Send', 'भेजें')}</button>
+        </form>
+      </section>
+
+      <Panels tab={tab} setTab={setTab} data={data} lang={lang} selectedReport={selectedReport} setSelectedReport={setSelectedReport}
+        onUpload={onUpload} onSample={onSample} onExplain={(id) => explainReport(id)} onRemind={remindNow} onPrint={printBlock}
+        onSummary={() => setShowSummary(true)} onExport={onExport} onDeleteAll={onDeleteAll}
+        onLoadDemo={async () => { await db.loadDemo(); await refresh() }} />
+
+      <p className="disclaimer">{L(lang,
+        'AarogyaVoice helps you keep and understand your own records. It does not diagnose or replace your doctor. Records stay on this device; only the sentence you just said is sent to be understood.',
+        'AarogyaVoice आपके अपने रिकॉर्ड रखने और समझने में मदद करता है। यह बीमारी नहीं बताता और डॉक्टर की जगह नहीं लेता। रिकॉर्ड इसी फ़ोन में रहते हैं; सिर्फ़ अभी बोला गया वाक्य समझने के लिए भेजा जाता है।')}</p>
+
+      {!data.profile?.lang && (
+        <div className="overlay" role="dialog" aria-modal="true" aria-label="Choose language">
+          <div className="card" style={{ textAlign: 'center' }}>
+            <h2>🙏 नमस्ते! Namaste!</h2>
+            <p>Hindi ya English? · हिंदी या English?</p>
+            <div className="row" style={{ justifyContent: 'center' }}>
+              <button className="btn primary" onClick={() => setLang('hi')}>हिंदी</button>
+              <button className="btn primary" onClick={() => setLang('en')}>English</button>
+              {canListen && <button className="btn" onClick={onboardingListen} aria-label="Answer by voice"><MicIcon small /> बोलिए</button>}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {redFlag && (
+        <div className="overlay" role="alertdialog" aria-modal="true" aria-labelledby="rf">
+          <div className="card alert">
+            <h2 id="rf">⚠️ {L(lang, 'This may be an emergency', 'यह आपात स्थिति हो सकती है')}</h2>
+            <p>{SAY.redFlag(lang)}</p>
+            <a className="call" href="tel:112">📞 {L(lang, 'Call 112', '112 पर कॉल करें')}</a>
+            <p className="small muted">{L(lang, 'AarogyaVoice cannot judge emergencies. Please get medical help.', 'AarogyaVoice आपात स्थिति नहीं परख सकता। कृपया डॉक्टर की मदद लें।')}</p>
+            <button className="btn" onClick={() => { setRedFlag(false); setMode('IDLE') }}>{L(lang, 'Close', 'बंद करें')}</button>
+          </div>
+        </div>
+      )}
+
+      {reminder && (
+        <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="rem">
+          <div className="card" style={{ textAlign: 'center' }}>
+            <h2 id="rem">💊 {reminder.med.name} {reminder.med.dose} mg</h2>
+            <p>{bot}</p>
+            <div className="row" style={{ justifyContent: 'center' }}>
+              <button className="btn primary" onClick={() => { stopListening.current?.(); reminderAnswer('haan', reminder) }}>{L(lang, 'Yes, taken', 'हाँ, ले ली')}</button>
+              <button className="btn" onClick={() => { stopListening.current?.(); reminderAnswer('baad mein', reminder) }}>{L(lang, 'Later (15 min)', 'बाद में (15 मिनट)')}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showSummary && <Summary data={data} lang={lang} onClose={() => setShowSummary(false)} onPrint={() => printBlock('summary')} />}
+
+      {toast && (
+        <div className="card toast no-print" role="status">
+          <span>{toast}</span>
+          <div className="row">
+            <button className="btn" onClick={() => act({ type: 'undo' })}>{L(lang, 'Undo', 'वापस लें')}</button>
+            <button className="btn" onClick={() => setToast(null)} aria-label="Close">✕</button>
+          </div>
+        </div>
+      )}
+    </main>
+  )
+}
