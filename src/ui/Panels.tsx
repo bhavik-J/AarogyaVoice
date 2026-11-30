@@ -212,7 +212,7 @@ function VoiceTest({ lang }: { lang: Lang }) {
   const test = async () => {
     setInfo(L(lang, 'Speaking…', 'बोल रही हूँ…'))
     await speak(L(lang, 'This is a voice test. Can you hear this whole sentence?', 'यह आवाज़ की जाँच है। क्या आपको यह पूरा वाक्य सुनाई दिया?'), lang)
-    setInfo(`${L(lang, 'Voice used', 'इस्तेमाल हुई आवाज़')}: ${lastVoice.name}${lastVoice.fallback ? L(lang, ' (backup voice)', ' (बैकअप आवाज़)') : ''}`)
+    setInfo(`${L(lang, 'Voice used', 'इस्तेमाल हुई आवाज़')}: ${lastVoice.name}${lastVoice.fallback ? L(lang, ' (backup voice)', ' (बैकअप आवाज़)') : ''} · ${lastVoice.log.join(' · ')}`)
   }
   return (
     <div className="row" style={{ marginTop: 16 }}>

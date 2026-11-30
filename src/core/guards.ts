@@ -29,14 +29,18 @@ const C: Record<string, string> = {
   'ष': 'sh', 'स': 's', 'ह': 'h', 'क़': 'q', 'ख़': 'kh', 'ग़': 'g', 'ज़': 'z', 'ड़': 'r', 'ढ़': 'rh', 'फ़': 'f',
 }
 const NUKTA = '़', VIRAMA = '्'
+const NUKTA_SOUND: Record<string, string> = { 'क': 'q', 'ख': 'kh', 'ग': 'g', 'ज': 'z', 'ड': 'r', 'ढ': 'rh', 'फ': 'f' }
 
 export function translit(s: string): string {
-  const ch = [...s.normalize('NFC')].filter((c) => c !== NUKTA)
+  const ch = [...s.normalize('NFC')]
   let out = ''
   for (let i = 0; i < ch.length; i++) {
     const c = ch[i]
+    if (c === NUKTA) continue
     if (C[c]) {
-      out += C[c]
+      const dotted = ch[i + 1] === NUKTA ? NUKTA_SOUND[c] : undefined // ज़ → z, फ़ → f
+      if (dotted !== undefined) i++
+      out += dotted ?? C[c]
       const n = ch[i + 1]
       if (n && M[n]) { out += M[n]; i++ }
       else if (n === VIRAMA) i++

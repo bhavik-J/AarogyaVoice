@@ -32,6 +32,7 @@ describe('guards', () => {
   it('transliterates Devanagari for matching', () => {
     expect(translit('पेट में दर्द है')).toBe('pet men dard hai')
     expect(translit('हाँ')).toBe('han')
+    expect(translit('आवाज़ तकलीफ़')).toBe('avaz takalif')
   })
   it('parses spoken numbers and flags ranges', () => {
     expect(firstNumber('paanch sau')).toBe(500)

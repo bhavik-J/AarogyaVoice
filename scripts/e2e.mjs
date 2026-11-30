@@ -25,7 +25,11 @@ const stub = () => {
   window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t } }
   window.speechSynthesis.getVoices = () => [{ lang: 'hi-IN', name: 'Lekha' }, { lang: 'en-IN', name: 'Rishi' }]
   window.__saidAt = []
-  window.speechSynthesis.speak = (u) => { window.__said.push(u.text); window.__saidAt.push(Date.now()); setTimeout(() => { u.onstart?.(); u.onend?.() }, 10) }
+  window.speechSynthesis.speak = (u) => {
+    window.__said.push(u.text); window.__saidAt.push(Date.now())
+    if (window.__brokenHindi && u.voice?.lang === 'hi-IN') return // a voice that never plays, like on the reporter's Mac
+    setTimeout(() => { u.onstart?.(); u.onend?.() }, 10)
+  }
 }
 
 const browser = await chromium.launch()
@@ -147,6 +151,13 @@ await page.click('button:has-text("हाँ, सेव करें")')
 await page.waitForSelector('.card img[alt="ली गई दवाइयों की फ़ोटो"]')
 ok(true, 'photo of medicines saved on the doctor card')
 await page.screenshot({ path: `${OUT}/9-photo-card-${scheme}.png`, fullPage: true })
+
+// A Hindi voice that never plays: the app must fall back and still speak the whole line
+await page.evaluate(() => { window.__brokenHindi = true; window.__said = [] })
+await page.click('[role=tab]:has-text("टाइमलाइन")')
+await page.click('button:has-text("आवाज़ जाँचें")')
+await page.waitForSelector('text=बैकअप आवाज़', { timeout: 15000 })
+ok(await page.evaluate(() => window.__said.includes('yah avaz ki janch hai.')), 'silent Hindi voice → whole line spoken by the backup voice')
 
 ok(errors.length === 0, 'no page errors ' + errors.join(' | '))
 await browser.close()
