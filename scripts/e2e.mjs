@@ -14,15 +14,18 @@ const stub = () => {
         if (!next) return this.onend?.()
         const alt = { transcript: next[0], confidence: next[1] }
         const res = Object.assign([alt], { isFinal: true })
+        window.__heardAt = Date.now()
         this.onresult?.({ results: [res] })
       }, 30)
     }
     abort() {}
+    stop() { setTimeout(() => this.onend?.(), 20) }
   }
   window.SpeechRecognition = FakeSR
   window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t } }
   window.speechSynthesis.getVoices = () => [{ lang: 'hi-IN', name: 'Lekha' }, { lang: 'en-IN', name: 'Rishi' }]
-  window.speechSynthesis.speak = (u) => { window.__said.push(u.text); setTimeout(() => u.onend?.(), 10) }
+  window.__saidAt = []
+  window.speechSynthesis.speak = (u) => { window.__said.push(u.text); window.__saidAt.push(Date.now()); setTimeout(() => { u.onstart?.(); u.onend?.() }, 10) }
 }
 
 const browser = await chromium.launch()
@@ -41,7 +44,7 @@ await page.screenshot({ path: `${OUT}/0-onboarding-${scheme}.png` })
 // Existing profile, chosen entirely by voice
 await page.evaluate(() => { window.__queue = [['purani profile hai', 0.9], ['Sharma ji', 0.9]] })
 await page.click('button:has-text("हिंदी")')
-await page.waitForSelector('button:has-text("Sharma ji")')
+await page.waitForSelector('button:has-text("Sharma ji · बदलें")')
 ok(await page.evaluate(() => window.__said.includes('क्या आप नए यूज़र हैं, या इस ऐप पर आपकी प्रोफ़ाइल पहले से है?')), 'asks "new user or existing profile?" aloud, as one full line')
 ok(true, 'existing profile opened by saying the name')
 
@@ -50,6 +53,9 @@ await page.evaluate(() => { window.__queue = [['pet mein dard hai', 0.92], ['do 
 await page.click('button.mic')
 await page.waitForSelector('text=हाँ, सेव करें')
 await page.screenshot({ path: `${OUT}/1-confirm-${scheme}.png` })
+const gap = await page.evaluate(() => window.__saidAt.filter((t) => t >= window.__heardAt)[0] - window.__heardAt)
+ok(gap >= 1000, `waits ${gap} ms after an answer before speaking the next line (≥ 1000)`)
+ok(await page.evaluate(() => ['यह कब से हो रहा है?', 'एक से दस में, तकलीफ़ कितनी है?', 'कोई और तकलीफ़ भी है?', 'इसके लिए कौन सी दवाई ली है?'].every((q) => window.__said.includes(q))), 'every follow-up question was spoken aloud in full')
 ok((await bot()).includes('सात, seven'), 'symptom read-back (severity both ways) stays on screen')
 await page.evaluate(() => { window.__queue = [['haan', 0.9]] })
 await page.click('button.mic')

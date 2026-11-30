@@ -4,7 +4,7 @@ import { isRedFlag, lowConfidence, norm } from './core/guards'
 import { checkAI, understand } from './core/llm'
 import { dueNow, reminderReply, SNOOZE_MS, type Due, type ReminderState } from './core/reminders'
 import { explain, parseRows, pdfLines } from './core/reports'
-import { canListen, listen, speak, stopSpeaking } from './core/speech'
+import { canListen, listen, READ_PAUSE_MS, speak, stopSpeaking } from './core/speech'
 import { foodText, L, SAY, step, type Action, type Flow, type Lang, type Mode } from './core/turn'
 import { answer, reportsNewestFirst, valuesOf } from './core/vault'
 import { MicIcon, Panels, Summary, type Tab } from './ui/Panels'
@@ -22,6 +22,7 @@ export default function App() {
   const [you, setYou] = useState('')
   const [bot, setBot] = useState('')
   const [interim, setInterim] = useState('')
+  const [readBackPause, setReadBackPause] = useState(false)
   const [typed, setTyped] = useState('')
   const [unsure, setUnsure] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('symptoms')
@@ -95,9 +96,14 @@ export default function App() {
     })
   }
 
-  function heard(text: string, confidence: number) {
+  async function heard(text: string, confidence: number) {
     const lang = S.current.lang
     silences.current = 0
+    // Show what was heard for a moment, so the user can check it before the app answers.
+    setYou(text)
+    setReadBackPause(true)
+    await new Promise((r) => setTimeout(r, READ_PAUSE_MS))
+    setReadBackPause(false)
     if (!isRedFlag(text) && lowConfidence(confidence)) {
       setYou(text)
       setUnsure(text)
@@ -359,10 +365,10 @@ export default function App() {
   if (!data) return <main className="app"><p className="status">…</p></main>
 
   const statusText: Record<Mode, string> = {
-    IDLE: L(lang, 'Tap the mic and speak', 'माइक दबाकर बोलिए'),
+    IDLE: readBackPause ? L(lang, 'You said ✓', 'आपने कहा ✓') : L(lang, 'Tap the mic and speak', 'माइक दबाकर बोलिए'),
     LISTENING: L(lang, 'Listening…', 'सुन रही हूँ…'),
-    CLARIFYING: L(lang, 'Please answer', 'जवाब दीजिए'),
-    CONFIRMING: L(lang, 'Yes or no?', 'हाँ या नहीं?'),
+    CLARIFYING: readBackPause ? L(lang, 'You said ✓', 'आपने कहा ✓') : L(lang, 'Please answer', 'जवाब दीजिए'),
+    CONFIRMING: readBackPause ? L(lang, 'You said ✓', 'आपने कहा ✓') : L(lang, 'Yes or no?', 'हाँ या नहीं?'),
     SAVED: L(lang, 'Saved ✓', 'सेव हो गया ✓'),
     RED_FLAG: L(lang, 'See a doctor now', 'अभी डॉक्टर को दिखाइए'),
   }
@@ -393,7 +399,7 @@ export default function App() {
         <div className="status">{statusText[mode]}</div>
 
         <div className="well transcript">
-          {(interim || you) && <div className="you">🗣 {interim || you}</div>}
+          {(interim || you) && <div className="you" style={readBackPause ? { color: 'var(--text)', fontWeight: 700, fontSize: '1.15rem' } : undefined}>🗣 {interim || you}</div>}
           <div className="bot">{bot || L(lang, 'Try: "Pet mein dard hai", "Metformin 500 add karo, subah aur raat khane ke baad", "Meri last sugar report kab thi?"',
             'बोलकर देखिए: "पेट में दर्द है", "Metformin 500 add करो, सुबह और रात खाने के बाद", "मेरी last sugar report कब थी?"')}</div>
         </div>

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Data, Medicine } from '../core/db'
 import { flag } from '../core/guards'
 import { localDate } from '../core/reminders'
+import { lastVoice, speak } from '../core/speech'
 import { L, TIME_LABEL, type Lang } from '../core/turn'
 import { fmtDate, medLabel, medTimes, reportsNewestFirst, summary, timeline, valuesOf, type Item } from '../core/vault'
 
@@ -200,8 +201,24 @@ function Timeline({ data, lang, onSummary, onExport, onDeleteAll, onLoadDemo, se
         </button>
       ))}
       {!items.length && <p className="muted">{q ? L(lang, 'Nothing found.', 'कुछ नहीं मिला।') : L(lang, 'No records on this device.', 'इस फ़ोन में कोई रिकॉर्ड नहीं।')}</p>}
+      <VoiceTest lang={lang} />
       {onLoadDemo && !data.medicines.length && !data.labReports.length && <button className="btn" onClick={onLoadDemo}>{L(lang, 'Load demo data', 'डेमो डेटा लोड करें')}</button>}
     </section>
+  )
+}
+
+function VoiceTest({ lang }: { lang: Lang }) {
+  const [info, setInfo] = useState('')
+  const test = async () => {
+    setInfo(L(lang, 'Speaking…', 'बोल रही हूँ…'))
+    await speak(L(lang, 'This is a voice test. Can you hear this whole sentence?', 'यह आवाज़ की जाँच है। क्या आपको यह पूरा वाक्य सुनाई दिया?'), lang)
+    setInfo(`${L(lang, 'Voice used', 'इस्तेमाल हुई आवाज़')}: ${lastVoice.name}${lastVoice.fallback ? L(lang, ' (backup voice)', ' (बैकअप आवाज़)') : ''}`)
+  }
+  return (
+    <div className="row" style={{ marginTop: 16 }}>
+      <button className="btn" onClick={test}>🔊 {L(lang, 'Test voice', 'आवाज़ जाँचें')}</button>
+      {info && <span className="small muted" role="status">{info}</span>}
+    </div>
   )
 }
 

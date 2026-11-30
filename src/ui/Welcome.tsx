@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import * as db from '../core/db'
 import { lev, lowConfidence, norm } from '../core/guards'
 import { ASK, FIELDS, LABEL, OPTIONAL, RETRY, medsFromText, parseField, type Field } from '../core/profile'
-import { canListen, listen, speak, stopSpeaking } from '../core/speech'
+import { canListen, listen, READ_PAUSE_MS, speak, stopSpeaking } from '../core/speech'
 import { L, type Lang } from '../core/turn'
 import { MicIcon } from './Panels'
 
@@ -32,7 +32,8 @@ export function Welcome({ lang: chosen, setLang, onReady }: Props) {
   S.current = { stage, field, answers, lang, profiles }
 
   useEffect(() => { db.listProfiles().then(setProfiles) }, [])
-  useEffect(() => () => { stop.current?.(); stopSpeaking() }, [])
+  const alive = useRef(true)
+  useEffect(() => () => { alive.current = false; stop.current?.(); stopSpeaking() }, [])
 
   const typeHint = () => L(S.current.lang, 'You can also type your answer below.', 'आप नीचे लिखकर भी जवाब दे सकते हैं।')
 
@@ -53,10 +54,12 @@ export function Welcome({ lang: chosen, setLang, onReady }: Props) {
     setHeard('')
     stop.current = listen(S.current.lang, {
       onInterim: setHeard,
-      onFinal: (text, conf) => {
+      onFinal: async (text, conf) => {
         stop.current = null
         setListening(false)
         setHeard(text)
+        await new Promise((r) => setTimeout(r, READ_PAUSE_MS)) // let the user read what was heard
+        if (!alive.current) return
         if (lowConfidence(conf)) return failed(L(S.current.lang, 'Sorry, I did not catch that clearly.', 'माफ़ कीजिए, ठीक से सुनाई नहीं दिया।'))
         answer(text)
       },
@@ -183,7 +186,7 @@ export function Welcome({ lang: chosen, setLang, onReady }: Props) {
   )
   const transcript = (msg || heard) && (
     <div className="well transcript" aria-live="polite">
-      {heard && <div className="you">🗣 {heard}</div>}
+      {heard && <div className="you" style={{ color: 'var(--text)', fontWeight: 700 }}>🗣 {heard}</div>}
       <div className="bot">{msg}</div>
     </div>
   )
