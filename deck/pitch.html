@@ -6,7 +6,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;600;700&family=Noto+Sans+Devanagari:wght@400;600&display=swap" rel="stylesheet">
 <style>
   @page { size: 1280px 720px; margin: 0; }
-  :root { --bg:#E6EBF1; --text:#1F2A37; --muted:#4B5563; --accent:#0F766E; --warn:#B45309; --sh-d:#B8C0CC; --sh-l:#FFFFFF; }
+  :root { --bg:#F1E9DD; --text:#3B2A1A; --muted:#6B5440; --accent:#8B5E34; --warn:#B4400F; --sh-d:#D3C2A8; --sh-l:#FFFFFF; }
   * { box-sizing: border-box; }
   body { margin:0; font-family:'Noto Sans','Noto Sans Devanagari',sans-serif; color:var(--text); background:var(--bg); }
   section { width:1280px; height:720px; padding:56px 72px; page-break-after:always; position:relative; overflow:hidden; background:var(--bg); }
@@ -22,10 +22,11 @@
   .muted { color:var(--muted); }
   .foot { position:absolute; bottom:24px; left:72px; right:72px; font-size:15px; color:var(--muted); display:flex; justify-content:space-between; }
   table { border-collapse:collapse; width:100%; font-size:20px; }
-  td, th { text-align:left; padding:9px 10px; border-bottom:1px solid #c9d1db; vertical-align:top; }
+  td, th { text-align:left; padding:9px 10px; border-bottom:1px solid #d3c2a8; vertical-align:top; }
   th { color:var(--muted); font-size:17px; }
   .card h3 { margin:0 0 8px; font-size:25px; }
   .card p, .card li { font-size:20px; }
+  .dense p, .dense li { font-size:19.5px; line-height:1.4; } .dense .card { padding:16px 22px; } .dense .grid { gap:22px; } .dense h2 { margin-bottom:18px; }
 </style>
 </head>
 <body>
@@ -61,18 +62,19 @@
   <div class="foot"><span>AarogyaVoice</span><span>2</span></div>
 </section>
 
-<section>
+<section class="dense">
   <h2>The solution: one voice conversation, four jobs</h2>
   <div class="grid">
     <div class="card"><h3>1. Voice symptom collector</h3><p>"Pet mein dard hai." It asks up to 4 follow-ups one at a time (since when, severity 1–10, other symptoms, medicines taken), reads them back, and saves a doctor-ready card only after "haan".</p></div>
     <div class="card"><h3>2. Smart medicine manager</h3><p>"Metformin 500 add karo, subah aur raat khane ke baad." The dose is read back both ways ("paanch sau, five hundred"). Spoken reminders: "haan" = taken, "baad mein" = 15 min, no answer twice = missed.</p></div>
-    <div class="card"><h3>3. Lab report explainer</h3><p>Upload a PDF and get a table with out-of-range values in amber, plus a spoken summary compared with the last report: "HbA1c 8.1, pichhli baar 7.4 tha, badha hai… apne doctor se baat karein."</p></div>
+    <div class="card"><h3>3. Lab report explainer</h3><p>Upload a PDF and get a table with out-of-range values in orange, plus a spoken summary compared with the last report: "HbA1c 8.1, pichhli baar 7.4 tha, badha hai… apne doctor se baat karein."</p></div>
     <div class="card"><h3>4. Private history vault</h3><p>One searchable timeline on the phone. "Meri last sugar report kab thi?" gets the date, the values and the source. A one-page doctor summary, plus export and delete-all.</p></div>
   </div>
+  <p style="font-size:18px;margin:12px 0 0;line-height:1.35"><b>Plus:</b> each family member gets their own profile, set up by voice (name, age, height, weight, conditions, medicines). "Which medicines did you take?" can be answered by speaking, typing or a photo of the strips.</p>
   <div class="foot"><span>Every reply is spoken and shown as text; everything can also be done by tapping.</span><span>3</span></div>
 </section>
 
-<section>
+<section class="dense">
   <h2>Why voice, and why it is safe</h2>
   <div class="grid">
     <div>
@@ -80,6 +82,8 @@
         <li><b>Voice removes the literacy and typing barrier</b> for elderly users. Speaking Hinglish is natural; filling in forms is not.</li>
         <li><b>Built for Indian speech:</b> Devanagari and Hinglish input, accents, and approximate medicine names ("metformeen" → Metformin).</li>
         <li><b>Confirm before every save:</b> read-back, numbers in Hindi and English words, "galat hai" undoes.</li>
+        <li><b>You see what it heard:</b> your words stay on screen for a second before it replies, so mistakes are caught early.</li>
+        <li><b>Works on any phone's voice:</b> if no Hindi voice is installed, it still reads the whole line aloud with the phone's own voice.</li>
       </ul>
     </div>
     <div class="card">
@@ -123,6 +127,33 @@
 </section>
 
 <section>
+  <h2>How it works</h2>
+  <div class="grid">
+    <div>
+      <ul>
+        <li><b>One voice turn:</b> speech → text with a confidence score → safety checks → understanding → one follow-up question or a read-back → saved only after "haan".</li>
+        <li><b>Built-in understanding</b> of Hindi, English and Hinglish (Devanagari or Latin script) runs on the phone, so every feature works with no AI key and no internet AI.</li>
+        <li><b>Optional AI</b> (Claude) understands free-form speech better: one short call per sentence; its answer is checked before use.</li>
+        <li><b>Always on the phone, never left to AI:</b> red-flag stop, yes/no, numbers, medicine-name matching, report ranges, reminders, undo.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Stack</h3>
+      <ul>
+        <li>React web app (installable, phone-first)</li>
+        <li>Browser speech: Web Speech API (hi-IN, en-IN)</li>
+        <li>On-device storage: IndexedDB, one database per person</li>
+        <li>Lab PDFs read on the device (pdf.js)</li>
+        <li>Tiny Node server: serves the app and the optional AI call; no database, no logs</li>
+        <li>One command: <b>docker compose up</b> → port 3000</li>
+        <li>Tested: unit tests + a full browser run of every flow</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>AarogyaVoice</span><span>7</span></div>
+</section>
+
+<section>
   <h2>Privacy: what we can honestly promise</h2>
   <div class="grid">
     <div class="card">
@@ -135,10 +166,10 @@
     </div>
   </div>
   <p style="margin-top:26px">We do <b>not</b> claim "nothing ever leaves your phone". The accurate claim: <b>your records stay on your device, and only the sentence you just said is sent to be understood.</b></p>
-  <div class="foot"><span>AarogyaVoice</span><span>7</span></div>
+  <div class="foot"><span>AarogyaVoice</span><span>8</span></div>
 </section>
 
-<section>
+<section class="dense">
   <h2>Launch plan: first users and growth</h2>
   <div class="grid">
     <div>
@@ -160,7 +191,7 @@
       </ul>
     </div>
   </div>
-  <div class="foot"><span>AarogyaVoice</span><span>8</span></div>
+  <div class="foot"><span>AarogyaVoice</span><span>9</span></div>
 </section>
 
 <section>
@@ -170,11 +201,11 @@
     <tr><td>Mishearing a medicine or dose</td><td>Fuzzy match against about 150 Indian medicines plus the user's own list; "Metformin ya Metoprolol?"; numbers read back both ways; save only on "haan"; one-step undo.</td></tr>
     <tr><td>Being taken as medical advice</td><td>No-diagnosis rule in code and in the AI prompt; every report explanation ends with "apne doctor se baat karein"; red-flag stop to 112.</td></tr>
     <tr><td>Losing the phone means losing the records</td><td>Export today; encrypted backup to the user's own storage next.</td></tr>
-    <tr><td>Voice support varies by browser and phone</td><td>Typing and tapping work everywhere; Chrome on Android is the main target.</td></tr>
+    <tr><td>Voice support varies by browser and phone</td><td>Typing and tapping work everywhere; if the phone has no Hindi voice, a backup voice reads the whole line; Chrome on Android is the main target.</td></tr>
     <tr><td>AI cost or outage</td><td>Built-in rules mode; provider-independent JSON contract.</td></tr>
   </table>
-  <p class="muted" style="font-size:19px;margin-top:18px">Working today: all 4 features, Hindi/English/Hinglish, the red-flag stop, undo, reminders, a sample report, a doctor summary, light and dark neumorphic UI, Docker one-command start, unit and browser tests.</p>
-  <div class="foot"><span>github.com/bhavik-J/AarogyaVoice · docker compose up → localhost:3000</span><span>9</span></div>
+  <p class="muted" style="font-size:19px;margin-top:18px">Working today: all 4 features, voice-set-up profiles for each family member, Hindi/English/Hinglish, the red-flag stop, undo, spoken reminders, a sample report, a doctor summary, a backup voice for phones without Hindi, beige/tan neumorphic UI in light and dark, Docker one-command start, unit and browser tests.</p>
+  <div class="foot"><span>github.com/bhavik-J/AarogyaVoice · docker compose up → localhost:3000</span><span>10</span></div>
 </section>
 
 </body>

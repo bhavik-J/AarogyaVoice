@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AarogyaVoice demo</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;600;700&family=Noto+Sans+Devanagari:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#f1e9dd; --text:#3b2a1a; --muted:#6b5440; --accent:#8b5e34; --sh-d:#d3c2a8; --sh-l:#fff; }
+  * { box-sizing:border-box; }
+  body { margin:0; width:1280px; height:720px; overflow:hidden; background:var(--bg); color:var(--text);
+    font-family:'Noto Sans','Noto Sans Devanagari',sans-serif; display:flex; }
+  .left { width:800px; padding:48px 56px; display:flex; flex-direction:column; gap:22px; }
+  .brand { font-size:30px; font-weight:700; }
+  .brand span { display:block; font-size:17px; font-weight:400; color:var(--muted); }
+  .step { align-self:flex-start; font-size:16px; font-weight:700; color:var(--accent); padding:6px 16px; border-radius:999px;
+    box-shadow: inset 4px 4px 8px var(--sh-d), inset -4px -4px 8px var(--sh-l); }
+  h1 { font-size:40px; margin:0; line-height:1.2; }
+  .cap { font-size:24px; line-height:1.5; margin:0; }
+  .said { font-size:26px; font-weight:700; padding:18px 24px; border-radius:24px; min-height:40px;
+    box-shadow: 8px 8px 16px var(--sh-d), -8px -8px 16px var(--sh-l); }
+  .said:empty { visibility:hidden; }
+  .said::before { content:'🗣 User says: '; font-weight:400; color:var(--muted); font-size:20px; }
+  .foot { margin-top:auto; font-size:15px; color:var(--muted); }
+  .right { width:480px; display:grid; place-items:center; }
+  .phone { width:410px; height:690px; border-radius:40px; padding:10px; background:#3b2a1a; box-shadow: 10px 10px 24px var(--sh-d); }
+  iframe { width:390px; height:670px; border:0; border-radius:32px; background:var(--bg); }
+  .card { position:fixed; inset:0; background:var(--bg); display:none; flex-direction:column; justify-content:center; align-items:center; text-align:center; gap:18px; padding:60px; z-index:5; }
+  .card.on { display:flex; }
+  .card h2 { font-size:64px; margin:0; }
+  .card p { font-size:28px; margin:0; max-width:1000px; line-height:1.45; }
+  .card .small { font-size:20px; color:var(--muted); }
+</style>
+</head>
+<body>
+  <div class="left">
+    <div class="brand">AarogyaVoice<span>One conversation. Your entire healthcare journey.</span></div>
+    <div class="step" id="step"></div>
+    <h1 id="title"></h1>
+    <p class="cap" id="cap"></p>
+    <div class="said" id="said"></div>
+    <div class="foot">Prototype · Hindi, English &amp; Hinglish · records stay on the device · supports patients, never diagnoses</div>
+  </div>
+  <div class="right"><div class="phone"><iframe id="app" allow="microphone"></iframe></div></div>
+  <div class="card" id="card"></div>
+  <script>
+    document.getElementById('app').src = new URLSearchParams(location.search).get('app')
+    window.cap = (step, title, text) => { stepEl.textContent = step; titleEl.textContent = title; capEl.textContent = text; saidEl.textContent = '' }
+    window.said = (t) => { saidEl.textContent = t }
+    window.card = (html) => { const c = document.getElementById('card'); c.innerHTML = html || ''; c.classList.toggle('on', !!html) }
+    const stepEl = document.getElementById('step'), titleEl = document.getElementById('title'), capEl = document.getElementById('cap'), saidEl = document.getElementById('said')
+  </script>
+</body>
+</html>
