@@ -3,7 +3,7 @@
 import SHORT from '../data/medicines.json'
 import { lev, norm } from './guards'
 
-export interface Med { name: string; generic: string } // generic: "Metformin + Glimepiride", or '' for a generic itself
+export interface Med { name: string; generic: string; mg?: number[] } // generic: "Metformin + Glimepiride", or '' for a generic itself; mg: usual strengths
 export interface Learned { id: string; name: string; generic?: string; aliases: string[] }
 export interface Match { sure?: Med; options: Med[] }
 
@@ -25,32 +25,70 @@ export function medKey(s: string): string {
     .replace(/(.{4,})e$/, '$1')
 }
 
-/** Parses public/medicines.tsv (see scripts/build-medicine-directory.py). */
-export function loadDirectory(text: string): number {
+/** Parses public/medicines.tsv (see scripts/build-medicine-directory.py) into entries, generics first. */
+function parseDirectory(text: string): Med[] {
   const generics: string[] = []
   const list: Med[] = []
+  const nums = (s?: string) => (s ? s.split(',').map(Number).filter((n) => n > 0) : [])
   for (const line of text.split('\n')) {
     if (!line || line[0] === '#') continue
-    if (line[0] === '=') { generics.push(line.slice(1)); list.push({ name: line.slice(1), generic: '' }); continue }
-    const [name, ids] = line.split('\t')
-    list.push({ name, generic: ids ? ids.split(',').map((i) => generics[Number(i)]).filter(Boolean).join(' + ') : '' })
+    if (line[0] === '=') {
+      const [name, mg] = line.slice(1).split('\t')
+      generics.push(name)
+      list.push({ name, generic: '', mg: nums(mg) })
+      continue
+    }
+    const [name, ids, mg] = line.split('\t')
+    list.push({ name, generic: ids ? ids.split(',').map((i) => generics[Number(i)]).filter(Boolean).join(' + ') : '', mg: nums(mg) })
   }
   // Generics and the short list first: on equal scores, they win over obscure brands.
-  const gens = list.filter((m) => !m.generic)
-  entries = [...gens, ...list.filter((m) => m.generic)]
-  common = gens.length + 5000
-  keys = entries.map((e) => medKey(e.name))
-  byName = new Map()
-  for (const e of entries) if (!byName.has(e.name.toLowerCase())) byName.set(e.name.toLowerCase(), e)
-  return entries.length
+  return [...list.filter((m) => !m.generic), ...list.filter((m) => m.generic)]
+}
+
+/** Switches matching to the new entries in one step, so a half-built directory is never used. */
+function switchDirectory(list: Med[], listKeys: string[]): number {
+  const map = new Map<string, Med>()
+  for (const e of list) if (!map.has(e.name.toLowerCase())) map.set(e.name.toLowerCase(), e)
+  entries = list
+  keys = listKeys
+  common = list.filter((m) => !m.generic).length + 5000
+  byName = map
+  return list.length
+}
+
+export function loadDirectory(text: string): number {
+  const list = parseDirectory(text)
+  return switchDirectory(list, list.map((e) => medKey(e.name)))
+}
+
+/** Same as loadDirectory, but builds the keys in slices so the page never freezes (~0.7 s of work in one go). */
+async function loadDirectoryGently(text: string): Promise<number> {
+  const list = parseDirectory(text)
+  const listKeys: string[] = []
+  for (let i = 0; i < list.length; i += 20000) {
+    for (const e of list.slice(i, i + 20000)) listKeys.push(medKey(e.name))
+    await new Promise((r) => setTimeout(r))
+  }
+  return switchDirectory(list, listKeys)
 }
 
 let loading: Promise<number> | null = null
 export const fetchDirectory = () =>
-  (loading ??= fetch('/medicines.tsv').then((r) => (r.ok ? r.text() : Promise.reject(r.status))).then(loadDirectory)
+  (loading ??= fetch('/medicines.tsv').then((r) => (r.ok ? r.text() : Promise.reject(r.status))).then(loadDirectoryGently)
     .catch(() => { loading = null; return 0 })) // the short built-in list keeps working offline
 
 export const directorySize = () => entries.length
+/**
+ * Strengths this medicine is usually sold in (mg), most common first; [] when unknown.
+ * A single-ingredient brand also accepts its ingredient's strengths (brand names list only some).
+ */
+export function usualStrengths(name: string): number[] {
+  const m = lookup(name)
+  const own = m.mg ?? []
+  const single = m.generic && !m.generic.includes(' + ') ? lookup(m.generic).mg ?? [] : []
+  return [...new Set([...own, ...single])]
+}
+
 export const lookup = (name: string): Med => byName.get(name.toLowerCase()) ?? { name, generic: '' }
 
 /** The person's own medicines (and how they said them) are matched before the directory. */
@@ -59,6 +97,12 @@ export function setLearned(list: { name: string; generic?: string; aliases?: str
     med: { name: l.name, generic: l.generic ?? lookup(l.name).generic },
     keys: [l.name, ...(l.aliases ?? [])].map(medKey).filter((k) => k.length >= 3),
   }))
+}
+
+/** A brand named like a misspelling of its own single ingredient ("Glimepride" → Glimepiride) means the ingredient. */
+function asGeneric(m: Med): Med {
+  if (!m.generic || m.generic.includes(' + ') || m.generic === m.name) return m
+  return dist(medKey(m.name), medKey(m.generic)) <= 0.2 ? lookup(m.generic) : m
 }
 
 const dist = (a: string, b: string) => lev(a, b) / Math.max(a.length, b.length)
@@ -93,7 +137,7 @@ export function findMedicine(heard: string, limit = 5, extra: string[] = []): Ma
   const options = [...own.map((o) => o.med), ...found.map((f) => f.med)].filter((m, i, all) => all.findIndex((x) => x.name === m.name) === i).slice(0, limit)
   // Sure only on an exact match, or a clear winner for a longer word (short everyday words must not become medicines).
   if (!own.length && found.length && (found[0].d === 0 || (k.length > 5 && found[0].d <= 0.2 && (found[1]?.d ?? 1) - found[0].d >= 0.12))) {
-    return { sure: found[0].med, options }
+    return { sure: asGeneric(found[0].med), options }
   }
   return { options }
 }

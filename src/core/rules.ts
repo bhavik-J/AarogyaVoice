@@ -23,7 +23,7 @@ const CONFIRM = ['haan', 'han', 'ha', 'haa', 'haanji', 'hanji', 'ji', 'yes', 'ye
 const DENY = ['nahi', 'nahin', 'nai', 'na', 'no', 'nope', 'galat', 'wrong', 'mat', 'cancel', 'rehne do', 'rahane do', 'chhodo', 'stop']
 const CANCEL = ['cancel', 'rehne do', 'rahane do', 'chhodo', 'stop', 'band karo']
 const UNDO = ['undo', 'galat hai', 'galat', 'wapas', 'vapas', 'hatao', 'mita do', 'delete last']
-const HISTORY = ['kab', 'when', 'last', 'pichli', 'pichhli', 'pichhali', 'pichla', 'history', 'summary', 'saransh', 'itihas', 'what was', 'kya tha', 'kya thi', 'kaun', 'kaunsi', 'konsi', 'which', 'kya kya', 'list', 'batao kaun']
+const HISTORY = ['kab', 'when', 'last', 'pichli', 'pichhli', 'pichhali', 'pichla', 'history', 'summary', 'saransh', 'itihas', 'what was', 'kya tha', 'kya thi', 'kaun', 'kaunsi', 'konsi', 'which', 'kya kya', 'list', 'batao kaun', 'kitni', 'kitne', 'how many']
 const REPORT = ['report', 'riport', 'riport', 'ripot', 'lab', 'test', 'jaanch', 'janch', 'result']
 const MED = ['add', 'jodo', 'dawai', 'davai', 'davaiyan', 'dawaiyan', 'davaiyon', 'medicines', 'tablets', 'dawa', 'dava', 'medicine', 'tablet', 'goli', 'capsule', 'mg', 'syrup']
 const SYMPTOM = ['dard', 'pain', 'ache', 'bukhar', 'bukhaar', 'fever', 'khansi', 'cough', 'ulti', 'vomit', 'vomiting', 'chakkar',
@@ -43,7 +43,8 @@ const STOP = new Set(`karo kar kariye kijiye karni karna subah subha raat rat kh
   aur and with please mujhe lagta lagti hai hain mein men main ko ka ki ke se par pe bhi toh to ye yah wo vah din har baar bar
   wali wala vali vala dena dijiye chahiye abhi kal aaj sugar pressure doctor daktar dard nahi nahin haan han take taking have
   the my for one two three times once twice time day days raha rahi rahe hoon hun tha thi sath saath liye khali pet ek do
-  teen char hello okay thik theek naam name list`.split(/\s+/))
+  teen char hello okay thik theek naam name list aati aata aate aayi hoti hota hote hui hua back body head leg hand
+  since from ago aa ja jaati jata`.split(/\s+/))
 
 const ORDINALS = [
   ['pehli', 'pahali', 'pahli', 'pehla', 'pahala', 'first', '1', 'ek', 'number ek'],
@@ -76,7 +77,7 @@ export function extractMedicine(text: string, myMeds: string[]) {
   let options: string[] | undefined, heard: string | undefined
   for (let i = 0; i < words.length; i++) {
     const w = words[i]
-    if (w.length < 3 || STOP.has(w) || /\d/.test(w)) continue
+    if (w.length < 3 || STOP.has(w) || SYMPTOM.includes(w) || /\d/.test(w)) continue // symptom words are never medicine names
     // Two-word brands: "glycomet gp" → Glycomet-GP (exact matches only).
     const next = words[i + 1]
     if (next && !STOP.has(next) && !/\d/.test(next)) {
@@ -118,7 +119,13 @@ function answerSlot(slot: string, text: string, t: string, ctx: Ctx): Record<str
       }
       return extractMedicine(text, ctx.myMeds)
     }
-    case 'dose':
+    case 'dose': {
+      // Choosing from the usual strengths: "pehli" / "500".
+      const nth = ORDINALS.findIndex((words) => has(t, words))
+      if (ctx.options?.length && nth >= 0 && ctx.options[nth] && !/\d{2,}/.test(t)) return { dose: Number(ctx.options[nth]) }
+      const n = firstNumber(text)
+      return n !== undefined ? { dose: n } : {}
+    }
     case 'times':
       return extractMedicine(text, ctx.myMeds)
     default: // complaint, since
@@ -154,8 +161,11 @@ export function parseRules(text: string, ctx: Ctx): Parsed {
   if (has(t, REPORT)) return { ...base, intent: 'report' }
 
   const med = extractMedicine(text, ctx.myMeds)
-  if ((med.name || med.nameOptions) && (has(t, MED) || med.dose !== undefined || med.times)) return { ...base, intent: 'medicine', slots: med }
+  // A medicine needs a name we are sure of, or a medicine word ("dawai", "tablet", "add"). A mere sound-alike in a
+  // symptom sentence ("do din se bukhar") must not turn it into a medicine.
+  if (med.name && (has(t, MED) || med.dose !== undefined || med.times)) return { ...base, intent: 'medicine', slots: med }
   if (has(t, MED)) return { ...base, intent: 'medicine', slots: med }
+  if (med.nameOptions && !has(t, SYMPTOM) && (med.dose !== undefined || med.times)) return { ...base, intent: 'medicine', slots: med }
 
   if (has(t, SYMPTOM)) {
     const slots: Record<string, any> = { complaint: text.trim() }
@@ -164,4 +174,19 @@ export function parseRules(text: string, ctx: Ctx): Parsed {
     return { ...base, intent: 'symptom', slots }
   }
   return { ...base, intent: 'unclear' }
+}
+
+/**
+ * The speech engine returns up to 3 guesses. Prefer, in order: one with a red flag (safety first),
+ * one that names a medicine for certain, one that makes sense here; otherwise its first guess.
+ */
+export function pickBestHearing(alternatives: string[], ctx: Ctx): string {
+  const list = alternatives.filter((a) => a && a.trim())
+  if (list.length <= 1) return list[0] ?? ''
+  const parsed = list.map((a) => ({ a, p: parseRules(a, ctx) }))
+  // Several guesses with a medicine: the longest heard name is the most specific ("metformin" over "met").
+  const named = parsed.filter(({ p }) => p.intent === 'medicine' && p.slots.name)
+    .sort((x, y) => (y.p.slots.heardName ?? '').length - (x.p.slots.heardName ?? '').length)
+  const pick = parsed.find(({ p }) => p.red_flag) ?? named[0] ?? parsed.find(({ p }) => p.intent !== 'unclear')
+  return (pick ?? parsed[0]).a
 }

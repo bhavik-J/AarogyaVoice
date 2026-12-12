@@ -84,3 +84,18 @@ Seeded on first run with the demo patient (64, diabetic, 2 medicines, 2 lab repo
 ## Testing
 - `npm test`: Vitest unit tests (guards, rules, state machine, report parsing and explanation, vault answers and summary, reminders).
 - `node scripts/e2e.mjs [url]`: Playwright run of every flow at 360 px with speech stubbed (voice symptom flow, low confidence, medicine plus undo, red flag, sample report, history question, summary, spoken reminder). Set `SCHEME=dark` for dark mode.
+
+## Robustness (Round 2)
+| Risk | Safeguard | Where |
+|---|---|---|
+| Save fails silently | `act()` returns false on a failed write; the flow stays in CONFIRMING and says so | `src/App.tsx` |
+| Browser evicts data | `navigator.storage.persist()`; full backup (photos/PDFs as data URLs) + validated restore (`parseBackup`); 30-day backup reminder | `src/core/db.ts` |
+| Misheard dose | Usual strengths per medicine from the dataset (≥ 3 products; brands from product names); unusual dose → one strength question | `scripts/build-medicine-directory.py`, `usualStrengths()`, `advance()` |
+| Duplicate ingredient | Factual note in the read-back from the person's own list | `sameIngredientNote()` |
+| Wrong transcript | `maxAlternatives = 3` + `pickBestHearing()` (red flag > surest medicine > sensible intent) | `src/core/speech.ts`, `src/core/rules.ts` |
+| Startup freeze | Directory keys built in 20k slices, short list used meanwhile | `src/core/meddir.ts` |
+| No network | Service worker: cache-first for built files and the directory, network-first for pages, never `/api` | `public/sw.js` |
+| Silent speaker | One-time sound check; text-only mode with voice-install steps | `src/ui/Welcome.tsx`, `speakerState()` |
+| Crash | React error boundary with a recovery screen | `src/main.tsx` |
+| Regressions in understanding | 135-phrase corpus, ≥ 95% overall and 100% red flags enforced in `npm test` | `src/data/phrases.json`, `src/core/phrases.test.ts` |
+| Abuse of a hosted AI key | 30 AI calls / minute / IP (429 after); CSP, nosniff, no-referrer, Permissions-Policy headers | `server.js` |

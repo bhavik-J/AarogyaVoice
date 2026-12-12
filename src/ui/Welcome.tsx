@@ -4,18 +4,18 @@ import { useEffect, useRef, useState } from 'react'
 import * as db from '../core/db'
 import { lev, lowConfidence, norm } from '../core/guards'
 import { ASK, FIELDS, LABEL, OPTIONAL, RETRY, medsFromText, parseField, type Field } from '../core/profile'
-import { canListen, listen, READ_PAUSE_MS, speak, stopSpeaking } from '../core/speech'
+import { canListen, listen, READ_PAUSE_MS, setSpeakerState, speak, speakerState, stopSpeaking } from '../core/speech'
 import { L, type Lang } from '../core/turn'
 import { MicIcon } from './Panels'
 
-type Stage = 'lang' | 'choose' | 'pick' | 'new' | 'review'
+type Stage = 'lang' | 'speaker' | 'choose' | 'pick' | 'new' | 'review'
 interface Props { lang: Lang | null; setLang: (l: Lang) => void; onReady: (profileId: string, isNew: boolean) => void }
 
 const has = (t: string, w: string[]) => w.some((x) => ` ${t} `.includes(` ${x} `))
 
 export function Welcome({ lang: chosen, setLang, onReady }: Props) {
   const lang: Lang = chosen ?? 'hi'
-  const [stage, setStage] = useState<Stage>(chosen ? 'choose' : 'lang')
+  const [stage, setStage] = useState<Stage>(!chosen ? 'lang' : speakerState() ? 'choose' : 'speaker')
   const [profiles, setProfiles] = useState<db.ProfileMeta[]>([])
   const [field, setField] = useState(0)
   const [answers, setAnswers] = useState<Partial<Record<Field, string>>>({})
@@ -110,6 +110,25 @@ export function Welcome({ lang: chosen, setLang, onReady }: Props) {
   function chooseLang(l: Lang) {
     setLang(l)
     S.current.lang = l
+    if (!speakerState()) return testSpeaker(l)
+    goChoose(l)
+  }
+
+  /** Plays a test line once per device: if nobody hears it, the app shows its replies as text instead. */
+  function testSpeaker(l: Lang) {
+    setStage('speaker')
+    S.current.stage = 'speaker'
+    const line = L(l, 'This is a sound test. Can you hear me?', 'यह आवाज़ की जाँच है। क्या आपको मेरी आवाज़ सुनाई दे रही है?')
+    setMsg(line)
+    speak(line, l, true)
+  }
+
+  function speakerAnswer(heardIt: boolean) {
+    setSpeakerState(heardIt ? 'ok' : 'off')
+    goChoose(S.current.lang)
+  }
+
+  function goChoose(l: Lang) {
     setStage('choose')
     S.current.stage = 'choose'
     fails.current = 0
@@ -215,6 +234,19 @@ export function Welcome({ lang: chosen, setLang, onReady }: Props) {
             {canListen && <button className="btn" onClick={() => ask('नमस्ते! Hindi ya English?')}><MicIcon small /> बोलिए</button>}
           </div>
           {transcript}
+        </section>
+      )}
+
+      {stage === 'speaker' && (
+        <section className="card voice" style={{ textAlign: 'center' }}>
+          <h2 style={{ margin: 0 }}>🔊 {L(lang, 'Sound check', 'आवाज़ की जाँच')}</h2>
+          <p>{L(lang, 'Can you hear the app speaking?', 'क्या आपको ऐप की आवाज़ सुनाई दे रही है?')}</p>
+          <div className="row" style={{ justifyContent: 'center' }}>
+            <button className="btn primary" onClick={() => speakerAnswer(true)}>✓ {L(lang, 'Yes, I can hear it', 'हाँ, सुनाई दिया')}</button>
+            <button className="btn" onClick={() => speakerAnswer(false)}>✕ {L(lang, 'No sound', 'आवाज़ नहीं आई')}</button>
+          </div>
+          <button className="btn" onClick={() => testSpeaker(lang)}>🔁 {L(lang, 'Play again', 'फिर से सुनाएँ')}</button>
+          <p className="small muted">{L(lang, 'Check the volume first. If there is no sound, the app will show its replies as text.', 'पहले आवाज़ (volume) बढ़ाकर देखिए। आवाज़ न आए तो ऐप जवाब लिखकर दिखाएगा।')}</p>
         </section>
       )}
 

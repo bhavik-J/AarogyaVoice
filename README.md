@@ -56,6 +56,13 @@ Every spoken reply is also shown as text, and everything can be done by tapping 
 | Unreadable upload | Says it couldn't read test names, values and ranges, and asks for a clearer PDF. |
 | Chest pain, breathlessness, fainting | Stops the flow and shows "see a doctor now / call 112". This check runs on the device before anything else. |
 | "Galat hai" / "undo" | Reverses the last save. |
+| Dose not sold in that strength ("Metformin 5000") | Asks once: "Metformin आम तौर पर 250, 500, 850 या 1000 mg में आती है। आपकी कितने mg की है?", with buttons (usual strengths come from the medicine directory). |
+| Same ingredient twice (Glycomet + Metformin) | The read-back adds a factual note: "इसमें Metformin है, जो आप पहले से ले रहे हैं। डॉक्टर से पक्का कर लें।" |
+| A save fails (storage full, browser error) | Never says "saved": it says it couldn't save, keeps every answer, and saves on the next "haan". |
+| Speech engine unsure between guesses | Uses up to 3 guesses and picks the one that makes sense (a red flag first, then a real medicine name). |
+| No sound on this device | A one-time sound check; if nothing is heard, text-only mode shows replies on screen with steps to install a Hindi voice. |
+| No network | Works offline after the first visit (service worker caches the app and the medicine directory); installable from Chrome. |
+| Something crashes | A recovery screen ("आपके रिकॉर्ड सुरक्षित हैं") instead of a blank page. |
 | No Hindi voice installed on the device | Speaks the Hindi line in Latin letters with an Indian-English voice, so the whole sentence is still read aloud. |
 
 ## Medicine directory
@@ -70,7 +77,7 @@ Each person also has a **My medicines** list (Medicines tab). Medicines they sav
 
 ## Privacy (accurate wording)
 
-Records are stored **only on this device** (IndexedDB): no accounts and no cloud database. **Export** and **Delete all** are on the Timeline tab. Speech is turned into text by the browser's speech service (in Chrome this is Google's). In AI mode, only the sentence you just said is sent to be understood, and the server keeps nothing. Report PDFs are read on the device.
+Records are stored **only on this device** (IndexedDB, marked persistent so the browser doesn't clear it): no accounts and no cloud database. **Export** (a full backup including photos and report PDFs), **Restore backup** and **Delete all** are on the Timeline tab, and the app reminds you to back up if the last backup is over 30 days old. Speech is turned into text by the browser's speech service (in Chrome this is Google's). In AI mode, only the sentence you just said is sent to be understood, and the server keeps nothing. Report PDFs are read on the device.
 
 ## Project layout
 
@@ -95,7 +102,7 @@ deck/                pitch deck (HTML source + PDF)
 ## Tests
 
 ```bash
-npm test                      # unit tests: safety, parsing, state machine, reports, vault, reminders
+npm test                      # unit tests + voice-accuracy corpus (src/data/phrases.json: must stay ≥ 95%, every red flag caught)
 node scripts/e2e.mjs          # browser test of every flow against a running app (speech stubbed)
 ```
 

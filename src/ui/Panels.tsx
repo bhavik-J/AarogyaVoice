@@ -4,7 +4,7 @@ import { lookup } from '../core/meddir'
 import { MedPicker } from './MedPicker'
 import { flag } from '../core/guards'
 import { localDate } from '../core/reminders'
-import { lastVoice, speak } from '../core/speech'
+import { lastVoice, setSpeakerState, speak } from '../core/speech'
 import { L, TIME_LABEL, type Lang } from '../core/turn'
 import { fmtDate, medLabel, medTimes, reportsNewestFirst, summary, timeline, valuesOf, type Item } from '../core/vault'
 
@@ -28,7 +28,7 @@ interface Props {
   tab: Tab; setTab: (t: Tab) => void; data: Data; lang: Lang
   selectedReport: string | null; setSelectedReport: (id: string) => void
   onUpload: (f: File) => void; onSample: () => void; onExplain: (id: string) => void; onRemind: (m: Medicine) => void
-  onPrint: (id: string) => void; onSummary: () => void; onExport: () => void; onDeleteAll: () => void; onLoadDemo?: () => void
+  onPrint: (id: string) => void; onSummary: () => void; onExport: () => void; onRestore: (f: File) => void; onDeleteAll: () => void; onLoadDemo?: () => void
   dirSize: number; onRefresh: () => void
 }
 
@@ -221,7 +221,7 @@ function Reports({ data, lang, selectedReport, setSelectedReport, onUpload, onSa
 
 const ICON: Record<Item['kind'], string> = { symptom: '🤒', medicine: '💊', report: '🧪', dose: '⏰' }
 
-function Timeline({ data, lang, onSummary, onExport, onDeleteAll, onLoadDemo, setTab, setSelectedReport }: Props) {
+function Timeline({ data, lang, onRefresh, onSummary, onExport, onRestore, onDeleteAll, onLoadDemo, setTab, setSelectedReport }: Props) {
   const [q, setQ] = useState('')
   const items = timeline(data, lang).filter((i) => `${i.title} ${i.detail}`.toLowerCase().includes(q.toLowerCase()))
   const open = (i: Item) => {
@@ -232,6 +232,10 @@ function Timeline({ data, lang, onSummary, onExport, onDeleteAll, onLoadDemo, se
       <div className="row">
         <button className="btn primary" onClick={onSummary}>📋 {L(lang, 'Doctor summary', 'डॉक्टर सारांश')}</button>
         <button className="btn" onClick={onExport}>⬇️ {L(lang, 'Export', 'एक्सपोर्ट')}</button>
+        <label className="btn" style={{ display: 'inline-flex', alignItems: 'center' }}>
+          ⬆️ {L(lang, 'Restore backup', 'बैकअप वापस लाएँ')}
+          <input type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) onRestore(f); e.target.value = '' }} />
+        </label>
         <button className="btn danger" onClick={onDeleteAll}>🗑 {L(lang, 'Delete all', 'सब मिटाएँ')}</button>
       </div>
       <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={L(lang, 'Search: sugar, Metformin, dard…', 'खोजें: sugar, Metformin, दर्द…')} style={{ marginTop: 16 }} aria-label="Search records" />
@@ -242,22 +246,29 @@ function Timeline({ data, lang, onSummary, onExport, onDeleteAll, onLoadDemo, se
         </button>
       ))}
       {!items.length && <p className="muted">{q ? L(lang, 'Nothing found.', 'कुछ नहीं मिला।') : L(lang, 'No records on this device.', 'इस फ़ोन में कोई रिकॉर्ड नहीं।')}</p>}
-      <VoiceTest lang={lang} />
+      <VoiceTest lang={lang} onRefresh={onRefresh} />
       {onLoadDemo && !data.medicines.length && !data.labReports.length && <button className="btn" onClick={onLoadDemo}>{L(lang, 'Load demo data', 'डेमो डेटा लोड करें')}</button>}
     </section>
   )
 }
 
-function VoiceTest({ lang }: { lang: Lang }) {
+function VoiceTest({ lang, onRefresh }: { lang: Lang; onRefresh: () => void }) {
   const [info, setInfo] = useState('')
+  const [asked, setAsked] = useState(false)
   const test = async () => {
     setInfo(L(lang, 'Speaking…', 'बोल रही हूँ…'))
-    await speak(L(lang, 'This is a voice test. Can you hear this whole sentence?', 'यह आवाज़ की जाँच है। क्या आपको यह पूरा वाक्य सुनाई दिया?'), lang)
+    await speak(L(lang, 'This is a voice test. Can you hear this whole sentence?', 'यह आवाज़ की जाँच है। क्या आपको यह पूरा वाक्य सुनाई दिया?'), lang, true)
     setInfo(`${L(lang, 'Voice used', 'इस्तेमाल हुई आवाज़')}: ${lastVoice.name}${lastVoice.fallback ? L(lang, ' (backup voice)', ' (बैकअप आवाज़)') : ''} · ${lastVoice.log.join(' · ')}`)
+    setAsked(true)
   }
+  const answer = (ok: boolean) => { setSpeakerState(ok ? 'ok' : 'off'); setAsked(false); onRefresh() }
   return (
     <div className="row" style={{ marginTop: 16 }}>
       <button className="btn" onClick={test}>🔊 {L(lang, 'Test voice', 'आवाज़ जाँचें')}</button>
+      {asked && <>
+        <button className="btn primary" onClick={() => answer(true)}>{L(lang, 'I heard it', 'सुनाई दिया')}</button>
+        <button className="btn" onClick={() => answer(false)}>{L(lang, 'No sound', 'आवाज़ नहीं आई')}</button>
+      </>}
       {info && <span className="small muted" role="status">{info}</span>}
     </div>
   )

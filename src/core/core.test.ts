@@ -233,3 +233,46 @@ describe('medicine directory (real data, public/medicines.tsv)', () => {
     expect(searchDirectory('glycom').map((m) => m.name)).toEqual(expect.arrayContaining(['Glycomet', 'Glycomet-GP']))
   })
 })
+
+import { usualStrengths } from './meddir'
+import { advance, sameIngredientNote } from './turn'
+import { pickBestHearing } from './rules'
+import { parseBackup } from './db'
+
+describe('robustness', () => {
+  it('knows usual strengths, for generics and brands', () => {
+    expect(usualStrengths('Metformin')).toEqual(expect.arrayContaining([250, 500, 850, 1000]))
+    expect(usualStrengths('Glycomet')).toEqual(expect.arrayContaining([500, 850, 1000])) // brand + its ingredient
+    expect(usualStrengths('Telma')).toEqual(expect.arrayContaining([20, 40, 80]))
+    expect(usualStrengths('Nothing-like-this')).toEqual([])
+  })
+  it('asks once when the dose is not a usual strength', () => {
+    const f = { intent: 'medicine' as const, slots: { name: 'Metformin', dose: 50, times: ['morning'] } }
+    const s = advance(f, 'hi')
+    expect(s.flow?.ask).toBe('dose')
+    expect(s.flow?.options).toEqual(['250', '500', '850', '1000'])
+    expect(s.say).toContain('आपने 50 बोला')
+    expect(advance({ ...f, slots: { ...f.slots, dose: 500 } }, 'hi').mode).toBe('CONFIRMING')
+    expect(advance(s.flow!, 'hi').mode).toBe('CONFIRMING') // asked once; keeping 50 is allowed
+  })
+  it('points out a repeated ingredient from the person\'s own list', () => {
+    expect(sameIngredientNote('Glycomet', ['Amlodipine', 'Metformin'], 'en')).toContain('Metformin, which you already take')
+    expect(sameIngredientNote('Glycomet-GP', ['Glycomet'], 'en')).toContain('which is also in Glycomet')
+    expect(sameIngredientNote('Telma', ['Metformin'], 'en')).toBe('')
+  })
+  it('picks the most sensible of the speech engine\'s guesses', () => {
+    const ctx = { myMeds: [] }
+    expect(pickBestHearing(['met for men 500 subah', 'metformin 500 subah'], ctx)).toBe('metformin 500 subah')
+    expect(pickBestHearing(['seen me dard', 'seene mein dard'], ctx)).toBe('seene mein dard')
+    expect(pickBestHearing(['blah', 'haan'], { myMeds: [], confirming: true })).toBe('haan')
+  })
+  it('checks a backup file before restoring it', () => {
+    expect(() => parseBackup('not json')).toThrow()
+    expect(() => parseBackup(JSON.stringify({ app: 'Other' }))).toThrow()
+    expect(() => parseBackup(JSON.stringify({ app: 'AarogyaVoice', symptoms: [{ no: 'id' }] }))).toThrow()
+    const ok = parseBackup(JSON.stringify({ app: 'AarogyaVoice', medicines: [{ id: 'm1', name: 'Metformin', extra: 1 }], symptoms: [{ id: 's1', medsPhoto: { dataUrl: 'data:image/png;base64,iVBORw0KGgo=' } }] }))
+    expect(ok.medicines[0].name).toBe('Metformin')
+    expect(ok.symptoms[0].medsPhoto).toBeInstanceOf(Blob)
+    expect(ok.labReports).toEqual([])
+  })
+})

@@ -42,8 +42,21 @@ function json(res, status, obj) {
   res.end(JSON.stringify(obj))
 }
 
+// At most 30 AI calls per minute per address, so a public link can't run up the AI bill.
+const LIMIT = 30
+const calls = new Map()
+function allowed(req) {
+  const ip = req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket.remoteAddress || '?'
+  const now = Date.now()
+  if (calls.size > 10000) calls.clear()
+  const c = calls.get(ip)
+  if (!c || now > c.reset) { calls.set(ip, { n: 1, reset: now + 60_000 }); return true }
+  return ++c.n <= LIMIT
+}
+
 async function turn(req, res) {
   if (!AI_ON) return json(res, 503, { error: 'key_not_set', message: 'AI key not set. The app uses basic voice mode.' })
+  if (!allowed(req)) return json(res, 429, { error: 'too_many_requests' })
   let input
   try { input = JSON.parse(await readBody(req)) } catch { return json(res, 400, { error: 'bad_request' }) }
   const text = typeof input?.text === 'string' ? input.text.slice(0, 500) : ''
@@ -95,7 +108,16 @@ async function serveStatic(req, res) {
   }
 }
 
+const SECURITY_HEADERS = {
+  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+    + "font-src 'self' https://fonts.gstatic.com; img-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'",
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'Permissions-Policy': 'microphone=(self), camera=(self), geolocation=()',
+}
+
 createServer((req, res) => {
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v)
   if (req.url === '/api/health') return json(res, 200, { ok: true, ai: AI_ON })
   if (req.url === '/api/turn' && req.method === 'POST') return turn(req, res)
   if (req.method === 'GET' || req.method === 'HEAD') return serveStatic(req, res)

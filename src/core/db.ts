@@ -3,7 +3,7 @@ import { openDB, type IDBPDatabase } from 'idb'
 import type { TimeSlot } from './rules'
 import { demoData } from '../data/demo'
 
-export interface Profile { id: 'me'; name: string; age: number; heightCm?: number; weightKg?: number; conditions: string[]; medicationsText?: string }
+export interface Profile { id: 'me'; name: string; age: number; heightCm?: number; weightKg?: number; conditions: string[]; medicationsText?: string; lastBackupAt?: number }
 export interface ProfileMeta { id: string; name: string; createdAt: number }
 export interface SymptomEntry { id: string; createdAt: number; complaint: string; since: string; severity: number; other: string; meds: string; medsPhoto?: Blob }
 export interface Medicine { id: string; createdAt: number; name: string; dose: number; times: TimeSlot[]; food?: 'after' | 'before' }
@@ -132,12 +132,70 @@ export async function undoLast(): Promise<Store | null> {
   return last.store
 }
 
+const BLOB_FIELDS = ['file', 'medsPhoto'] // photos and report PDFs travel inside the backup as data URLs
+
+const toDataUrl = (b: Blob) => new Promise<string>((ok, fail) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = fail; r.readAsDataURL(b) })
+
+function fromDataUrl(url: string): Blob {
+  const [head, data] = url.split(',')
+  const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
+  return new Blob([bytes], { type: head.slice(5).split(';')[0] })
+}
+
+/** The whole profile as one JSON file, including photos and report PDFs. Also records when the last backup was made. */
 export async function exportAll(): Promise<string> {
   const d = await db()
   const out: Record<string, unknown[]> = {}
-  for (const s of STORES) out[s] = (await d.getAll(s)).map(({ file, medsPhoto, ...r }: any) => r) // photos and original files stay on the device
-  return JSON.stringify({ app: 'AarogyaVoice', exportedAt: new Date().toISOString(), ...out }, null, 2)
+  for (const s of STORES) {
+    out[s] = await Promise.all((await d.getAll(s)).map(async (r: any) => {
+      const copy = { ...r }
+      for (const f of BLOB_FIELDS) if (copy[f] instanceof Blob) copy[f] = { dataUrl: await toDataUrl(copy[f]) }
+      return copy
+    }))
+  }
+  const profile = await d.get('profile', 'me')
+  if (profile) await d.put('profile', { ...profile, lastBackupAt: Date.now() })
+  return JSON.stringify({ app: 'AarogyaVoice', version: 2, exportedAt: new Date().toISOString(), ...out })
 }
+
+/** Checks a backup file before anything is written. Throws a plain message if it isn't a valid AarogyaVoice backup. */
+export function parseBackup(text: string): Record<Store, any[]> {
+  if (text.length > 60_000_000) throw new Error('too large')
+  let j: any
+  try { j = JSON.parse(text) } catch { throw new Error('not a backup file') }
+  if (!j || j.app !== 'AarogyaVoice') throw new Error('not a backup file')
+  const out = {} as Record<Store, any[]>
+  for (const s of STORES) {
+    const rows = j[s] ?? []
+    if (!Array.isArray(rows)) throw new Error(`bad ${s}`)
+    out[s] = rows.map((r: any) => {
+      if (!r || typeof r !== 'object' || typeof r.id !== 'string') throw new Error(`bad ${s}`)
+      const copy = { ...r }
+      for (const f of BLOB_FIELDS) {
+        const v = copy[f]
+        if (v && typeof v.dataUrl === 'string' && v.dataUrl.startsWith('data:')) copy[f] = fromDataUrl(v.dataUrl)
+        else delete copy[f]
+      }
+      return copy
+    })
+  }
+  if (out.profile.some((p) => p.id !== 'me')) throw new Error('bad profile')
+  return out
+}
+
+/** Replaces this profile's records with a backup (checked first; all or nothing). */
+export async function importAll(text: string) {
+  const data = parseBackup(text)
+  const d = await db()
+  const tx = d.transaction(STORES, 'readwrite')
+  for (const s of STORES) { tx.objectStore(s).clear(); for (const r of data[s]) tx.objectStore(s).put(r) }
+  await tx.done
+  const name = data.profile[0]?.name
+  if (name && current !== DEMO_ID) await (await index()).put('profiles', { id: current, name, createdAt: Date.now() })
+}
+
+/** Asks the browser not to clear this app's storage when space runs low (Safari otherwise may after 7 days unused). */
+export const keepStorage = () => navigator.storage?.persist?.().catch(() => false)
 
 export async function deleteAll() {
   const d = await db()

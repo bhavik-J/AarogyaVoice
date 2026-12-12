@@ -8,7 +8,8 @@ const code = (l: Lang) => (l === 'en' ? 'en-IN' : 'hi-IN')
 
 export interface ListenHandlers {
   onInterim: (text: string) => void
-  onFinal: (text: string, confidence: number) => void
+  /** `alternatives`: the engine's other guesses for the same speech, best first (includes `text`). */
+  onFinal: (text: string, confidence: number, alternatives: string[]) => void
   onSilence: () => void
   onError: (error: string) => void
 }
@@ -23,10 +24,10 @@ export function listen(lang: Lang, h: ListenHandlers): () => void {
   r.lang = code(lang)
   r.interimResults = true
   r.continuous = false
-  r.maxAlternatives = 1
+  r.maxAlternatives = 3 // a medicine name is often right in the 2nd or 3rd guess
   let settled = false
   let timer = 0
-  let final: [string, number] | null = null
+  let final: [string, number, string[]] | null = null
   const settle = (fn: () => void) => { if (settled) return; settled = true; clearTimeout(timer); fn() }
   const arm = () => { clearTimeout(timer); timer = window.setTimeout(() => { r.abort(); settle(h.onSilence) }, SILENCE_MS) }
   const deliver = () => settle(() => (final ? h.onFinal(...final) : h.onSilence()))
@@ -35,7 +36,7 @@ export function listen(lang: Lang, h: ListenHandlers): () => void {
     const res = e.results[e.results.length - 1]
     if (res.isFinal) {
       // Wait for the microphone to close before anyone speaks: on macOS, talking while it is open can mute the voice.
-      final = [res[0].transcript, res[0].confidence ?? 0]
+      final = [res[0].transcript, res[0].confidence ?? 0, Array.from(res as ArrayLike<any>, (a: any) => a.transcript as string)]
       h.onInterim(final[0])
       clearTimeout(timer)
       timer = window.setTimeout(deliver, 800)
@@ -115,8 +116,18 @@ function sayOnce(text: string, lang: string, voice?: SpeechSynthesisVoice): Prom
 }
 
 /** Speaks the whole text, sentence by sentence (Chrome cuts off long single utterances). */
-export async function speak(text: string, lang: Lang): Promise<void> {
+/** Whether this device's speaker test passed ('ok'), failed ('off': text-only mode), or hasn't run (null). */
+export function speakerState(): 'ok' | 'off' | null {
+  try { const v = localStorage.getItem('av-speaker'); return v === 'ok' || v === 'off' ? v : null } catch { return null }
+}
+export function setSpeakerState(v: 'ok' | 'off') {
+  try { localStorage.setItem('av-speaker', v) } catch { /* private mode: asked again next time */ }
+}
+
+/** `force` speaks even in text-only mode (the speaker test itself). */
+export async function speak(text: string, lang: Lang, force = false): Promise<void> {
   if (!text || typeof speechSynthesis === 'undefined') return
+  if (!force && speakerState() === 'off') return // text-only mode: replies are shown, not spoken
   const voices = await loadVoices()
   if (speechSynthesis.speaking || speechSynthesis.pending || speechSynthesis.paused) {
     speechSynthesis.cancel() // also clears a queue stuck behind a voice that never played

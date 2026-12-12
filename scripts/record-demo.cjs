@@ -68,6 +68,8 @@ const stub = () => {
   await wait(2500)
   await voice('purani profile hai', 'Sharma ji')
   await tap('button:has-text("हिंदी")')
+  await see('button:has-text("हाँ, सुनाई दिया")'); await wait(1500)
+  await tap('button:has-text("हाँ, सुनाई दिया")')
   await wait(2500); await said('purani profile hai')
   await wait(3500); await said('Sharma ji')
   await see('button:has-text("Sharma ji · बदलें")')

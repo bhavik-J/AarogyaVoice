@@ -34,7 +34,9 @@ const stub = () => {
 
 const browser = await chromium.launch()
 const scheme = process.env.SCHEME || 'light'
-const page = await browser.newPage({ viewport: { width: 360, height: 780 }, deviceScaleFactor: 2, colorScheme: scheme })
+const context = await browser.newContext({ viewport: { width: 360, height: 780 }, deviceScaleFactor: 2, colorScheme: scheme, acceptDownloads: true })
+const page = await context.newPage()
+page.on('dialog', (d) => d.accept())
 const errors = []
 page.on('pageerror', (e) => errors.push(e.message))
 await page.addInitScript(stub)
@@ -53,6 +55,9 @@ await page.screenshot({ path: `${OUT}/0-onboarding-${scheme}.png` })
 // Existing profile, chosen entirely by voice
 await page.evaluate(() => { window.__queue = [['purani profile hai', 0.9], ['Sharma ji', 0.9]] })
 await page.click('button:has-text("हिंदी")')
+await page.waitForSelector('text=आवाज़ की जाँच')
+ok(await page.evaluate(() => window.__said.some((t) => t.includes('आवाज़ की जाँच'))), 'speaker check plays a test line after the language choice')
+await page.click('button:has-text("हाँ, सुनाई दिया")')
 await page.waitForSelector('button:has-text("Sharma ji · बदलें")')
 ok(await page.evaluate(() => window.__said.includes('क्या आप नए यूज़र हैं, या इस ऐप पर आपकी प्रोफ़ाइल पहले से है?')), 'asks "new user or existing profile?" aloud, as one full line')
 ok(true, 'existing profile opened by saying the name')
@@ -113,6 +118,63 @@ await page.click('.med-picker .med-option:has(b:text-is("Thyronorm"))')
 await page.waitForSelector('.item:has-text("Thyronorm") >> text=Thyroxine')
 ok(true, 'medicine added to My medicines from a directory search, with its ingredient')
 await page.screenshot({ path: `${OUT}/11-my-medicines-${scheme}.png`, fullPage: true })
+
+// A failed save must not say "saved", and must keep the answer
+await page.click('[role=tab]:has-text("तकलीफ़")')
+await page.click('button:has-text("तकलीफ़ बताएँ")')
+for (const a of ['sir dard hai', 'kal se', '4', 'nahi', 'nahi']) { await type(a); await page.waitForTimeout(1300) }
+await page.waitForSelector('text=हाँ, सेव करें')
+await page.evaluate(() => {
+  const put = IDBObjectStore.prototype.put
+  let fail = true
+  IDBObjectStore.prototype.put = function (...a) { if (fail && this.name === 'symptoms') { fail = false; throw new DOMException('disk full', 'QuotaExceededError') } return put.apply(this, a) }
+})
+await page.click('button:has-text("हाँ, सेव करें")')
+await page.waitForFunction(() => document.querySelector('.transcript .bot')?.textContent?.includes('सेव नहीं हो पाया'))
+ok((await page.locator('.card:has-text("sir dard hai")').count()) === 0 && (await page.locator('.status').innerText()).includes('हाँ या नहीं'), 'failed save says so, saves nothing, and keeps the answer')
+await page.click('button:has-text("हाँ, सेव करें")')
+await page.waitForSelector('.card:has-text("sir dard hai")')
+ok(true, 'saying yes again saves it')
+
+// A dose the medicine isn't sold in is asked about once
+await type('Metformin 5000 subah add karo')
+await page.waitForSelector('button:has-text("500 mg")')
+ok((await bot()).includes('आपने 5000 बोला'), 'unusual dose (5000 mg Metformin) triggers the strength question')
+await page.screenshot({ path: `${OUT}/12-dose-check-${scheme}.png` })
+await page.click('button:has-text("500 mg") >> nth=0')
+await page.waitForSelector('text=हाँ, सेव करें')
+ok((await bot()).includes('Metformin 500 mg') && (await bot()).includes('पहले से आपकी दवाइयों में है'), 'chosen strength read back, with "already in your medicines" note')
+await page.click('button:has-text("नहीं")')
+await type('Glycomet 500 subah add karo')
+await page.waitForSelector('text=हाँ, सेव करें')
+ok((await bot()).includes('इसमें Metformin है, जो आप पहले से ले रहे हैं'), 'same-ingredient note for Glycomet (contains Metformin)')
+await page.click('button:has-text("नहीं")')
+
+// Backup: export, delete all, restore
+await page.click('[role=tab]:has-text("टाइमलाइन")')
+const [download] = await Promise.all([page.waitForEvent('download'), page.click('button:has-text("एक्सपोर्ट")')])
+const backup = await download.path()
+await page.click('button:has-text("सब मिटाएँ")')
+await page.waitForSelector('text=इस फ़ोन में कोई रिकॉर्ड नहीं')
+await page.setInputFiles('input[accept="application/json,.json"]', backup)
+await page.waitForSelector('text=बैकअप वापस आ गया')
+await page.click('[role=tab]:has-text("तकलीफ़")')
+ok(await page.locator('.card:has-text("sir dard hai")').count() === 1, 'backup restored after delete-all (symptom cards back)')
+
+// Text-only mode: no speech, flow still works
+await page.click('[role=tab]:has-text("टाइमलाइन")')
+await page.click('button:has-text("आवाज़ जाँचें")')
+await page.click('button:has-text("आवाज़ नहीं आई")')
+await page.waitForSelector('text=सिर्फ़-लिखित मोड')
+const saidBefore = await page.evaluate(() => window.__said.length)
+await type('Meri last sugar report kab thi?')
+await page.waitForFunction(() => document.querySelector('.transcript .bot')?.textContent?.includes('2026'))
+ok(await page.evaluate((n) => window.__said.length === n, saidBefore), 'text-only mode: reply shown, nothing spoken')
+await page.click('[role=tab]:has-text("टाइमलाइन")')
+await page.click('button:has-text("आवाज़ जाँचें")')
+await page.click('button:has-text("सुनाई दिया")')
+await page.waitForSelector('text=सिर्फ़-लिखित मोड', { state: 'detached' })
+ok(true, 'test voice turns speech back on')
 
 // Red flag
 await type('seene mein dard ho raha hai')
@@ -190,4 +252,30 @@ await page.waitForSelector('text=बैकअप आवाज़', { timeout: 15
 ok(await page.evaluate(() => window.__said.includes('yah avaz ki janch hai.')), 'silent Hindi voice → whole line spoken by the backup voice')
 
 ok(errors.length === 0, 'no page errors ' + errors.join(' | '))
+
+// Offline: after one visit, the app and the medicine directory work without a network
+await page.evaluate(() => navigator.serviceWorker.ready)
+await context.setOffline(true)
+await page.reload()
+await page.waitForSelector('text=AarogyaVoice कौन इस्तेमाल कर रहा है?')
+await page.click('button:has-text("मेरी प्रोफ़ाइल पहले से है")')
+await page.click('button:has-text("Sharma ji")')
+await page.click('[role=tab]:has-text("दवाइयाँ")')
+await page.click('button:has-text("मेरी दवाई जोड़ें")')
+await page.waitForFunction(() => /1,7\d,\d{3}/.test(document.querySelector('.med-picker input')?.getAttribute('placeholder') ?? ''))
+await page.fill('.med-picker input[type=search]', 'janume')
+await page.waitForSelector('.med-picker .med-option:has(b:text-is("Janumet"))')
+ok(true, 'offline: app opens and the full medicine directory is searchable')
+await context.setOffline(false)
+
+// Crash guard: a broken record shows a calm recovery screen instead of a blank page
+await page.evaluate(() => new Promise((ok) => {
+  const r = indexedDB.open('aarogyavoice')
+  r.onsuccess = () => { const tx = r.result.transaction('symptoms', 'readwrite'); tx.objectStore('symptoms').put({ id: 'broken', createdAt: Date.now(), complaint: { not: 'text' } }); tx.oncomplete = ok }
+}))
+await page.click('button:has-text("बदलें")')
+await page.click('button:has-text("मेरी प्रोफ़ाइल पहले से है")')
+await page.click('button:has-text("Sharma ji")')
+await page.waitForSelector('[role=alert]:has-text("आपके रिकॉर्ड सुरक्षित हैं")')
+ok(true, 'a crash shows the recovery screen')
 await browser.close()

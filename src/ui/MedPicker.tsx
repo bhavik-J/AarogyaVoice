@@ -1,7 +1,7 @@
 // "Which medicine?": the closest names as big buttons, plus search over the whole directory.
 // Used when a spoken name is unclear, and to add names to "My medicines".
 import { useEffect, useRef, useState } from 'react'
-import { directorySize, searchDirectory, type Med } from '../core/meddir'
+import { directorySize, findMedicine, searchDirectory, type Med } from '../core/meddir'
 import { canListen, listen } from '../core/speech'
 import { L, type Lang } from '../core/turn'
 import { MicIcon } from './Panels'
@@ -27,7 +27,7 @@ export function MedPicker({ lang, options = [], heard, title, onPick }: Props) {
     setListening(true)
     stop.current = listen(lang, {
       onInterim: setQ,
-      onFinal: (t) => { setListening(false); setQ(t) },
+      onFinal: (t, _c, alts) => { setListening(false); setQ(alts.find((a) => findMedicine(a).sure) ?? t) },
       onSilence: () => setListening(false),
       onError: () => setListening(false),
     })

@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import * as db from './core/db'
 import { isRedFlag, lowConfidence, norm } from './core/guards'
 import { checkAI, understand } from './core/llm'
+import { pickBestHearing } from './core/rules'
 import { dueNow, reminderReply, SNOOZE_MS, type Due, type ReminderState } from './core/reminders'
 import { explain, parseRows, pdfLines } from './core/reports'
-import { canListen, listen, READ_PAUSE_MS, speak, stopSpeaking } from './core/speech'
+import { canListen, listen, READ_PAUSE_MS, speak, speakerState, stopSpeaking } from './core/speech'
 import { foodText, L, SAY, step, type Action, type Flow, type Lang, type Mode } from './core/turn'
 import { answer, reportsNewestFirst, valuesOf } from './core/vault'
 import { MicIcon, Panels, Summary, type Tab } from './ui/Panels'
@@ -72,7 +73,7 @@ export default function App() {
     setInterim('')
     stopListening.current = listen(lang, {
       onInterim: setInterim,
-      onFinal: (text, conf) => { stopListening.current = null; setInterim(''); heard(text, conf) },
+      onFinal: (text, conf, alts) => { stopListening.current = null; setInterim(''); heard(text, conf, alts) },
       onSilence: () => {
         stopListening.current = null
         setInterim('')
@@ -99,8 +100,11 @@ export default function App() {
     })
   }
 
-  async function heard(text: string, confidence: number) {
+  async function heard(first: string, confidence: number, alternatives: string[] = [first]) {
     const lang = S.current.lang
+    const { flow, data } = S.current
+    // Of the engine's guesses, use the one that makes most sense here (e.g. names a real medicine).
+    const text = pickBestHearing(alternatives, { intent: flow?.intent, ask: flow?.ask, options: flow?.options, confirming: flow?.confirming, myMeds: data?.medicines.map((m) => m.name) ?? [] }) || first
     silences.current = 0
     // Show what was heard for a moment, so the user can check it before the app answers.
     setYou(text)
@@ -135,7 +139,18 @@ export default function App() {
 
     const ctx = { intent: flow?.intent, ask: flow?.ask, options: flow?.options, confirming: flow?.confirming, myMeds: data.medicines.map((m) => m.name) }
     const parsed = await understand(text, ctx, ai)
-    const s = step(flow, parsed, lang)
+    const s = step(flow, parsed, lang, data.medicines.map((m) => m.name))
+    if (s.action?.type === 'save') {
+      // Only say "saved" once the write really happened; on failure keep the answer and ask again.
+      if (!(await act(s.action))) {
+        setFlow(flow)
+        setMode('CONFIRMING')
+        return say(L(lang, "I couldn't save that. Nothing is lost. Please say \"yes\" again.", 'सेव नहीं हो पाया, कुछ खोया नहीं। दोबारा "हाँ" बोलिए।'), 'listen')
+      }
+      setFlow(null)
+      setMode('SAVED')
+      return say(s.say)
+    }
     setFlow(s.flow)
     setMode(s.mode)
     if (s.mode === 'RED_FLAG') return showRedFlag()
@@ -153,10 +168,12 @@ export default function App() {
     say(SAY.redFlag(S.current.lang))
   }
 
-  async function act(a: Action) {
+  /** Carries out an action. Returns false only when a save failed. */
+  async function act(a: Action): Promise<boolean> {
     const { data, lang } = S.current
-    if (!data) return
+    if (!data) return false
     if (a.type === 'save') {
+      try {
       const s = a.flow.slots
       const base = { id: db.uid(), createdAt: Date.now() }
       if (a.flow.intent === 'symptom') {
@@ -171,6 +188,10 @@ export default function App() {
       }
       await refresh()
       setToast(SAY.saved(lang))
+      } catch (e) {
+        console.error('save failed', e)
+        return false
+      }
     } else if (a.type === 'undo') {
       const removed = await db.undoLast()
       await refresh()
@@ -186,6 +207,7 @@ export default function App() {
     } else {
       await explainReport()
     }
+    return true
   }
 
   async function explainReport(id?: string, d = S.current.data) {
@@ -217,8 +239,13 @@ export default function App() {
     const dated = lines.join(' ').match(/\b(\d{1,2} [A-Za-z]{3,9} \d{4})\b/)
     const at = dated && !isNaN(Date.parse(dated[1])) ? Date.parse(dated[1]) : Date.now()
     const id = db.uid()
-    await db.saveUndoable('labReports', [{ id, createdAt: at, title: `Lab report (${file.name})`, fileName: file.name, file }],
-      [{ store: 'labValues', recs: rows.map((r) => ({ id: db.uid(), createdAt: at, reportId: id, ...r })) }])
+    try {
+      await db.saveUndoable('labReports', [{ id, createdAt: at, title: `Lab report (${file.name})`, fileName: file.name, file }],
+        [{ store: 'labValues', recs: rows.map((r) => ({ id: db.uid(), createdAt: at, reportId: id, ...r })) }])
+    } catch (e) {
+      console.error('report save failed', e)
+      return say(L(lang, "I couldn't save this report. Please try again.", 'यह रिपोर्ट सेव नहीं हो पाई। दोबारा कोशिश कीजिए।'))
+    }
     const fresh = await refresh()
     setToast(L(lang, `Report saved: ${rows.length} values read.`, `रिपोर्ट सेव हुई: ${rows.length} वैल्यू पढ़ीं।`))
     await explainReport(id, fresh)
@@ -242,17 +269,24 @@ export default function App() {
     await say(text, 'listen')
   }
 
-  async function logDose(due: Due, status: 'taken' | 'missed') {
-    await db.saveUndoable('doseLogs', [{ id: db.uid(), createdAt: Date.now(), medId: due.med.id, date: due.date, slot: due.slot, status }])
+  async function logDose(due: Due, status: 'taken' | 'missed'): Promise<boolean> {
+    try {
+      await db.saveUndoable('doseLogs', [{ id: db.uid(), createdAt: Date.now(), medId: due.med.id, date: due.date, slot: due.slot, status }])
+    } catch (e) {
+      console.error('dose log failed', e)
+      setToast(L(S.current.lang, "Couldn't note this dose. Please tap it again.", 'यह खुराक नोट नहीं हो पाई। दोबारा दबाइए।'))
+      return false
+    }
     delete remState.current[due.key]
     setReminder(null)
     await refresh()
+    return true
   }
 
   async function reminderAnswer(text: string, due: Due) {
     const lang = S.current.lang
     const r = reminderReply(text)
-    if (r === 'taken') { await logDose(due, 'taken'); return say(L(lang, 'Noted. Thank you!', 'नोट कर लिया। धन्यवाद!')) }
+    if (r === 'taken') { if (!(await logDose(due, 'taken'))) return; return say(L(lang, 'Noted. Thank you!', 'नोट कर लिया। धन्यवाद!')) }
     if (r === 'snooze') {
       remState.current[due.key].snoozeUntil = Date.now() + SNOOZE_MS
       setReminder(null)
@@ -266,7 +300,7 @@ export default function App() {
     if (!due) return
     const lang = S.current.lang
     if (remState.current[due.key].attempts >= 2) {
-      await logDose(due, 'missed')
+      if (!(await logDose(due, 'missed'))) return
       return say(L(lang, `No answer, so I marked ${due.med.name} as missed.`, `जवाब नहीं मिला, इसलिए ${due.med.name} छूटी हुई लिख दी।`))
     }
     remState.current[due.key].snoozeUntil = Date.now() + SNOOZE_MS
@@ -314,7 +348,14 @@ export default function App() {
 
   async function openProfile(id: string, isNew: boolean) {
     db.useProfile(id)
+    db.keepStorage()
     const d = await refresh()
+    // Records only live on this phone: nudge a backup if the last one is over 30 days old.
+    const month = 30 * 86_400_000
+    const oldest = Math.min(...[...d.symptoms, ...d.medicines, ...d.labReports].map((r) => r.createdAt))
+    if (Date.now() - oldest > month && Date.now() - (d.profile?.lastBackupAt ?? 0) > month) {
+      setToast(L(S.current.lang, 'Your records are only on this phone. Take a backup from the Timeline tab (Export).', 'आपके रिकॉर्ड सिर्फ़ इसी फ़ोन में हैं। टाइमलाइन टैब से बैकअप (एक्सपोर्ट) ले लीजिए।'))
+    }
     setProfileId(id)
     setFlow(null); setMode('IDLE'); setYou(''); setTab('symptoms'); setSelectedReport(null)
     const name = d.profile?.name ? ` ${d.profile.name}` : ''
@@ -338,7 +379,20 @@ export default function App() {
     stopListening.current?.()
     stopListening.current = null
     voice.current = false
-    const s = step(f, { intent: f.intent, language: 'hi', red_flag: false, slots: { name: m.name } }, lang)
+    const s = step(f, { intent: f.intent, language: 'hi', red_flag: false, slots: { name: m.name } }, lang, S.current.data?.medicines.map((x) => x.name))
+    setFlow(s.flow)
+    setMode(s.mode)
+    say(s.say)
+  }
+
+  /** A tapped strength (or "keep what I said") answers the dose question. */
+  function chooseDose(dose: number) {
+    const f = S.current.flow
+    if (!f) return
+    stopListening.current?.()
+    stopListening.current = null
+    voice.current = false
+    const s = step(f, { intent: f.intent, language: 'hi', red_flag: false, slots: { dose } }, lang, S.current.data?.medicines.map((x) => x.name))
     setFlow(s.flow)
     setMode(s.mode)
     say(s.say)
@@ -369,6 +423,19 @@ export default function App() {
     const a = Object.assign(document.createElement('a'), { href: url, download: `aarogyavoice-${new Date().toLocaleDateString('en-CA')}.json` })
     a.click()
     URL.revokeObjectURL(url)
+    await refresh() // the profile now remembers when the last backup was made
+  }
+
+  async function onRestore(file: File) {
+    if (!confirm(L(lang, 'Replace the records in this profile with the backup file?', 'इस प्रोफ़ाइल के रिकॉर्ड बैकअप फ़ाइल से बदल दें?'))) return
+    try {
+      await db.importAll(await file.text())
+      await refresh()
+      setToast(L(lang, 'Backup restored.', 'बैकअप वापस आ गया।'))
+    } catch (e) {
+      console.error('restore failed', e)
+      setToast(L(lang, "This file isn't an AarogyaVoice backup, so nothing was changed.", 'यह AarogyaVoice का बैकअप नहीं है, इसलिए कुछ नहीं बदला।'))
+    }
   }
 
   async function onDeleteAll() {
@@ -410,6 +477,12 @@ export default function App() {
         </div>
       </header>
 
+      {speakerState() === 'off' && (
+        <div className="card small" role="note">
+          🔇 {L(lang, 'Text-only mode: replies are shown on screen, not spoken. To add a Hindi voice — Mac: System Settings → Accessibility → Spoken Content → System Voice → Manage Voices → Hindi. Android: Settings → Text-to-speech → Google → Install voice data → Hindi. Then use "Test voice" on the Timeline tab.',
+            'सिर्फ़-लिखित मोड: जवाब बोले नहीं, लिखकर दिखाए जा रहे हैं। हिंदी आवाज़ जोड़ने के लिए — Mac: System Settings → Accessibility → Spoken Content → System Voice → Manage Voices → Hindi। Android: Settings → Text-to-speech → Google → Install voice data → Hindi। फिर टाइमलाइन टैब में "आवाज़ जाँचें" दबाइए।')}
+        </div>
+      )}
       <section className="voice" aria-live="polite">
         <button className={`mic ${mode === 'LISTENING' ? 'live' : ''}`} onClick={() => (stopListening.current ? (stopListening.current(), stopListening.current = null, setMode(restMode())) : startListening())}
           aria-label={mode === 'LISTENING' ? L(lang, 'Stop listening', 'सुनना बंद करें') : L(lang, 'Start speaking', 'बोलना शुरू करें')}>
@@ -442,6 +515,12 @@ export default function App() {
             <MedPicker lang={lang} options={(flow.options ?? []).map(lookup)} heard={flow.slots.heardName} onPick={pickMedicine} />
           </div>
         )}
+        {mode === 'CLARIFYING' && flow?.ask === 'dose' && (flow.options?.length ?? 0) > 0 && (
+          <div className="row" role="group" aria-label={L(lang, 'Choose the strength', 'ताक़त चुनिए')} style={{ justifyContent: 'center' }}>
+            {(flow.options ?? []).map((o) => <button key={o} className="btn primary" onClick={() => chooseDose(Number(o))}>{o} mg</button>)}
+            <button className="btn" onClick={() => chooseDose(Number(flow.slots.dose))}>{L(lang, `Keep ${flow.slots.dose} mg`, `${flow.slots.dose} mg ही रखें`)}</button>
+          </div>
+        )}
         {mode === 'CLARIFYING' && flow?.ask === 'meds' && (
           <div className="row" role="group" aria-label={L(lang, 'Answer about medicines', 'दवाई के बारे में जवाब')} style={{ justifyContent: 'center' }}>
             <label className="btn primary" style={{ display: 'inline-flex', alignItems: 'center' }}>
@@ -472,7 +551,7 @@ export default function App() {
 
       <Panels tab={tab} setTab={setTab} data={data} lang={lang} selectedReport={selectedReport} setSelectedReport={setSelectedReport}
         onUpload={onUpload} onSample={onSample} onExplain={(id) => explainReport(id)} onRemind={remindNow} onPrint={printBlock}
-        onSummary={() => setShowSummary(true)} onExport={onExport} onDeleteAll={onDeleteAll}
+        onSummary={() => setShowSummary(true)} onExport={onExport} onRestore={onRestore} onDeleteAll={onDeleteAll}
         dirSize={dirSize} onRefresh={refresh} onLoadDemo={profileId === db.DEMO_ID ? async () => { await db.loadDemo(); await refresh() } : undefined} />
 
       <p className="disclaimer">{L(lang,

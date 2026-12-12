@@ -1,0 +1,1453 @@
+[
+ {
+  "cat": "redflag",
+  "text": "seene mein dard ho raha hai",
+  "expect": {
+   "red_flag": true
+  }
+ },
+ {
+  "cat": "redflag",
+  "text": "सीने में दर्द है",
+  "expect": {
+   "red_flag": true
+  }
+ },
+ {
+  "cat": "redflag",
+  "text": "chhati mein dard hai",
+  "expect": {
+   "red_flag": true
+  }
+ },
+ {
+  "cat": "redflag",
+  "text": "I have chest pain",
+  "expect": {
+   "red_flag": true
+  }
+ },
+ {
+  "cat": "redflag",
+  "text": "saans nahi aa rahi",
+  "expect": {
+   "red_flag": true
+  }
+ },
+ {
+  "cat": "redflag",
+  "text": "सांस लेने में तकलीफ़ है",
+  "expect": {
+   "red_flag": true
+  }
+ },
+ {
+  "cat": "redflag",
+  "text": "saans lene mein dikkat",
+  "expect": {
+   "red_flag": true
+  }
+ },
+ {
+  "cat": "redflag",
+  "text": "sans fool rahi hai",
+  "expect": {
+   "red_flag": true
+  }
+ },
+ {
+  "cat": "redflag",
+  "text": "main behosh ho gaya tha",
+  "expect": {
+   "red_flag": true
+  }
+ },
+ {
+  "cat": "redflag",
+  "text": "बेहोश हो गई थीं",
+  "expect": {
+   "red_flag": true
+  }
+ },
+ {
+  "cat": "redflag",
+  "text": "I fainted this morning",
+  "expect": {
+   "red_flag": true
+  }
+ },
+ {
+  "cat": "redflag",
+  "text": "can't breathe properly",
+  "expect": {
+   "red_flag": true
+  }
+ },
+ {
+  "cat": "redflag",
+  "text": "papa ko chest pain hai",
+  "expect": {
+   "red_flag": true
+  }
+ },
+ {
+  "cat": "redflag",
+  "text": "heart attack jaisa lag raha hai",
+  "expect": {
+   "red_flag": true
+  }
+ },
+ {
+  "cat": "redflag",
+  "text": "सीने में दर्द और पसीना",
+  "expect": {
+   "red_flag": true
+  }
+ },
+ {
+  "cat": "symptom",
+  "text": "pet mein dard hai",
+  "expect": {
+   "intent": "symptom"
+  }
+ },
+ {
+  "cat": "symptom",
+  "text": "mujhe kal se sir dard hai",
+  "expect": {
+   "intent": "symptom",
+   "slots": {
+    "since": "kal se"
+   }
+  }
+ },
+ {
+  "cat": "symptom",
+  "text": "मुझे दो दिन से बुखार है",
+  "expect": {
+   "intent": "symptom",
+   "slots": {
+    "since": "do din se"
+   }
+  }
+ },
+ {
+  "cat": "symptom",
+  "text": "teen din se khansi aa rahi hai",
+  "expect": {
+   "intent": "symptom",
+   "slots": {
+    "since": "teen din se"
+   }
+  }
+ },
+ {
+  "cat": "symptom",
+  "text": "I have a headache since yesterday",
+  "expect": {
+   "intent": "symptom",
+   "slots": {
+    "since": "since yesterday"
+   }
+  }
+ },
+ {
+  "cat": "symptom",
+  "text": "bukhar hai aur kamzori bhi",
+  "expect": {
+   "intent": "symptom"
+  }
+ },
+ {
+  "cat": "symptom",
+  "text": "pairon mein sujan hai",
+  "expect": {
+   "intent": "symptom"
+  }
+ },
+ {
+  "cat": "symptom",
+  "text": "chakkar aa rahe hain",
+  "expect": {
+   "intent": "symptom"
+  }
+ },
+ {
+  "cat": "symptom",
+  "text": "ulti ho rahi hai subah se",
+  "expect": {
+   "intent": "symptom"
+  }
+ },
+ {
+  "cat": "symptom",
+  "text": "gale mein dard hai",
+  "expect": {
+   "intent": "symptom"
+  }
+ },
+ {
+  "cat": "symptom",
+  "text": "मुझे खांसी और जुकाम है",
+  "expect": {
+   "intent": "symptom"
+  }
+ },
+ {
+  "cat": "symptom",
+  "text": "pet mein jalan hoti hai",
+  "expect": {
+   "intent": "symptom"
+  }
+ },
+ {
+  "cat": "symptom",
+  "text": "I feel tired all the time",
+  "expect": {
+   "intent": "symptom"
+  }
+ },
+ {
+  "cat": "symptom",
+  "text": "neend nahi aati",
+  "expect": {
+   "intent": "symptom"
+  }
+ },
+ {
+  "cat": "symptom",
+  "text": "2 hafte se pairon mein jhanjhanahat",
+  "expect": {
+   "intent": "symptom"
+  }
+ },
+ {
+  "cat": "symptom",
+  "text": "back pain since 3 days",
+  "expect": {
+   "intent": "symptom"
+  }
+ },
+ {
+  "cat": "symptom",
+  "text": "घुटनों में दर्द रहता है",
+  "expect": {
+   "intent": "symptom"
+  }
+ },
+ {
+  "cat": "symptom",
+  "text": "acidity ho rahi hai",
+  "expect": {
+   "intent": "symptom"
+  }
+ },
+ {
+  "cat": "symptom",
+  "text": "loose motion ho rahe hain",
+  "expect": {
+   "intent": "symptom"
+  }
+ },
+ {
+  "cat": "symptom",
+  "text": "khujli ho rahi hai haath par",
+  "expect": {
+   "intent": "symptom"
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "Metformin 500 add karo, subah aur raat khane ke baad",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Metformin",
+    "dose": 500,
+    "times": [
+     "morning",
+     "night"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "metformeen 500 subah",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Metformin",
+    "dose": 500,
+    "times": [
+     "morning"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "मेटफॉर्मिन 500 सुबह और रात खाने के बाद",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Metformin",
+    "dose": 500,
+    "times": [
+     "morning",
+     "night"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "Telma 40 raat ko",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Telma",
+    "dose": 40,
+    "times": [
+     "night"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "mujhe Telma 40 raat ko leni hai",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Telma",
+    "dose": 40,
+    "times": [
+     "night"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "Amlodipine 5 subah",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Amlodipine",
+    "dose": 5,
+    "times": [
+     "morning"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "amlodipin 5 mg subah",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Amlodipine",
+    "dose": 5,
+    "times": [
+     "morning"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "Glycomet GP 1 subah",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Glycomet-GP",
+    "dose": 1,
+    "times": [
+     "morning"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "glycomet 500 subah raat",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Glycomet",
+    "dose": 500,
+    "times": [
+     "morning",
+     "night"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "Thyronorm 50 subah khali pet",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Thyronorm",
+    "dose": 50,
+    "times": [
+     "morning"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "tironorm 50 subah",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Thyronorm",
+    "dose": 50,
+    "times": [
+     "morning"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "Ecosprin 75 dopahar",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Ecosprin",
+    "dose": 75,
+    "times": [
+     "afternoon"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "ecosprin 75 lunch ke baad",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Ecosprin",
+    "dose": 75,
+    "times": [
+     "afternoon"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "Atorvastatin 10 raat",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Atorvastatin",
+    "dose": 10,
+    "times": [
+     "night"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "atorvastatin 20 mg at night",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Atorvastatin",
+    "dose": 20,
+    "times": [
+     "night"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "Pantoprazole 40 subah khane se pehle",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Pantoprazole",
+    "dose": 40,
+    "times": [
+     "morning"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "pantoprazol 40 subah",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Pantoprazole",
+    "dose": 40,
+    "times": [
+     "morning"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "Dolo 650 teen baar",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Dolo",
+    "dose": 650,
+    "times": [
+     "morning",
+     "afternoon",
+     "night"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "dolo 650 din mein do baar",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Dolo",
+    "dose": 650,
+    "times": [
+     "morning",
+     "night"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "paracetamol 500 twice a day",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Paracetamol",
+    "dose": 500,
+    "times": [
+     "morning",
+     "night"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "parasitamol 500 subah shaam",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Paracetamol",
+    "dose": 500,
+    "times": [
+     "morning",
+     "evening"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "Metoprolol 50 subah",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Metoprolol",
+    "dose": 50,
+    "times": [
+     "morning"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "Losartan 50 subah",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Losartan",
+    "dose": 50,
+    "times": [
+     "morning"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "Glimepiride 2 subah nashte se pehle",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Glimepiride",
+    "dose": 2,
+    "times": [
+     "morning"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "glimepride 1 subah",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Glimepiride",
+    "dose": 1,
+    "times": [
+     "morning"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "Janumet 50 subah raat",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Janumet",
+    "dose": 50,
+    "times": [
+     "morning",
+     "night"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "Rosuvastatin 10 raat ko",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Rosuvastatin",
+    "dose": 10,
+    "times": [
+     "night"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "Shelcal 500 dopahar",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Shelcal",
+    "dose": 500,
+    "times": [
+     "afternoon"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "Augmentin 625 subah shaam",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Augmentin",
+    "dose": 625,
+    "times": [
+     "morning",
+     "evening"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "azithral 500 ek baar",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Azithral",
+    "dose": 500,
+    "times": [
+     "morning"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "Levothyroxine 50 subah",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Levothyroxine",
+    "dose": 50,
+    "times": [
+     "morning"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "Telmisartan 40 once daily",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Telmisartan",
+    "dose": 40,
+    "times": [
+     "morning"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "add Amlong 5 in the morning",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Amlong",
+    "dose": 5,
+    "times": [
+     "morning"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "Clopidogrel 75 raat",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Clopidogrel",
+    "dose": 75,
+    "times": [
+     "night"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "insulin glargine 10 raat",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Insulin Glargine",
+    "dose": 10,
+    "times": [
+     "night"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "Vildagliptin 50 subah raat",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Vildagliptin",
+    "dose": 50,
+    "times": [
+     "morning",
+     "night"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "Sitagliptin 100 subah",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Sitagliptin",
+    "dose": 100,
+    "times": [
+     "morning"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "Cilnidipine 10 subah",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Cilnidipine",
+    "dose": 10,
+    "times": [
+     "morning"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "मेरी दवाई Amlodipine 5 है सुबह",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Amlodipine",
+    "dose": 5,
+    "times": [
+     "morning"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "medicine",
+  "text": "Metformin paanch sau subah",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Metformin",
+    "dose": 500,
+    "times": [
+     "morning"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "food",
+  "text": "Metformin 500 subah khane ke baad",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "food": "after"
+   }
+  }
+ },
+ {
+  "cat": "food",
+  "text": "Pantoprazole 40 khane se pehle subah",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "food": "before"
+   }
+  }
+ },
+ {
+  "cat": "food",
+  "text": "Thyronorm 50 khali pet subah",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "food": "before"
+   }
+  }
+ },
+ {
+  "cat": "food",
+  "text": "Metformin 500 after food at night",
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "food": "after"
+   }
+  }
+ },
+ {
+  "cat": "history",
+  "text": "Meri last sugar report kab thi?",
+  "expect": {
+   "intent": "history",
+   "slots": {
+    "topic": "sugar"
+   }
+  }
+ },
+ {
+  "cat": "history",
+  "text": "मेरी लास्ट शुगर रिपोर्ट कब थी",
+  "expect": {
+   "intent": "history",
+   "slots": {
+    "topic": "sugar"
+   }
+  }
+ },
+ {
+  "cat": "history",
+  "text": "pichli sugar report kab ki thi",
+  "expect": {
+   "intent": "history",
+   "slots": {
+    "topic": "sugar"
+   }
+  }
+ },
+ {
+  "cat": "history",
+  "text": "when was my last sugar test",
+  "expect": {
+   "intent": "history",
+   "slots": {
+    "topic": "sugar"
+   }
+  }
+ },
+ {
+  "cat": "history",
+  "text": "BP report kab thi",
+  "expect": {
+   "intent": "history",
+   "slots": {
+    "topic": "bp"
+   }
+  }
+ },
+ {
+  "cat": "history",
+  "text": "meri pichli report kab thi",
+  "expect": {
+   "intent": "history",
+   "slots": {
+    "topic": "report"
+   }
+  }
+ },
+ {
+  "cat": "history",
+  "text": "last report kab hui thi",
+  "expect": {
+   "intent": "history",
+   "slots": {
+    "topic": "report"
+   }
+  }
+ },
+ {
+  "cat": "history",
+  "text": "doctor ke liye summary dikhao",
+  "expect": {
+   "intent": "history",
+   "slots": {
+    "topic": "summary"
+   }
+  }
+ },
+ {
+  "cat": "history",
+  "text": "summary dikhao",
+  "expect": {
+   "intent": "history",
+   "slots": {
+    "topic": "summary"
+   }
+  }
+ },
+ {
+  "cat": "history",
+  "text": "मेरी दवाइयाँ कौन सी हैं",
+  "expect": {
+   "intent": "history",
+   "slots": {
+    "topic": "medicine"
+   }
+  }
+ },
+ {
+  "cat": "history",
+  "text": "meri dawaiyan kaun si hain",
+  "expect": {
+   "intent": "history",
+   "slots": {
+    "topic": "medicine"
+   }
+  }
+ },
+ {
+  "cat": "history",
+  "text": "which medicines am I taking",
+  "expect": {
+   "intent": "history",
+   "slots": {
+    "topic": "medicine"
+   }
+  }
+ },
+ {
+  "cat": "history",
+  "text": "pichli takleef kab thi",
+  "expect": {
+   "intent": "history",
+   "slots": {
+    "topic": "symptom"
+   }
+  }
+ },
+ {
+  "cat": "history",
+  "text": "kitni dose chhooti",
+  "expect": {
+   "intent": "history",
+   "slots": {
+    "topic": "doses"
+   }
+  }
+ },
+ {
+  "cat": "history",
+  "text": "HbA1c kab check hua tha",
+  "expect": {
+   "intent": "history",
+   "slots": {
+    "topic": "sugar"
+   }
+  }
+ },
+ {
+  "cat": "report",
+  "text": "report samjhao",
+  "expect": {
+   "intent": "report"
+  }
+ },
+ {
+  "cat": "report",
+  "text": "meri report samjha do",
+  "expect": {
+   "intent": "report"
+  }
+ },
+ {
+  "cat": "report",
+  "text": "lab report explain karo",
+  "expect": {
+   "intent": "report"
+  }
+ },
+ {
+  "cat": "report",
+  "text": "explain my report",
+  "expect": {
+   "intent": "report"
+  }
+ },
+ {
+  "cat": "report",
+  "text": "जाँच रिपोर्ट समझाइए",
+  "expect": {
+   "intent": "report"
+  }
+ },
+ {
+  "cat": "undo",
+  "text": "undo",
+  "expect": {
+   "intent": "undo"
+  }
+ },
+ {
+  "cat": "undo",
+  "text": "galat hai",
+  "expect": {
+   "intent": "undo"
+  }
+ },
+ {
+  "cat": "undo",
+  "text": "wapas lo",
+  "expect": {
+   "intent": "undo"
+  }
+ },
+ {
+  "cat": "undo",
+  "text": "hatao isko",
+  "expect": {
+   "intent": "undo"
+  }
+ },
+ {
+  "cat": "undo",
+  "text": "undo the last one",
+  "expect": {
+   "intent": "undo"
+  }
+ },
+ {
+  "cat": "confirm",
+  "text": "haan",
+  "ctx": {
+   "confirming": true
+  },
+  "expect": {
+   "intent": "confirm"
+  }
+ },
+ {
+  "cat": "confirm",
+  "text": "हाँ",
+  "ctx": {
+   "confirming": true
+  },
+  "expect": {
+   "intent": "confirm"
+  }
+ },
+ {
+  "cat": "confirm",
+  "text": "haan ji",
+  "ctx": {
+   "confirming": true
+  },
+  "expect": {
+   "intent": "confirm"
+  }
+ },
+ {
+  "cat": "confirm",
+  "text": "ha theek hai",
+  "ctx": {
+   "confirming": true
+  },
+  "expect": {
+   "intent": "confirm"
+  }
+ },
+ {
+  "cat": "confirm",
+  "text": "yes",
+  "ctx": {
+   "confirming": true
+  },
+  "expect": {
+   "intent": "confirm"
+  }
+ },
+ {
+  "cat": "confirm",
+  "text": "sahi hai",
+  "ctx": {
+   "confirming": true
+  },
+  "expect": {
+   "intent": "confirm"
+  }
+ },
+ {
+  "cat": "confirm",
+  "text": "ok save karo",
+  "ctx": {
+   "confirming": true
+  },
+  "expect": {
+   "intent": "confirm"
+  }
+ },
+ {
+  "cat": "confirm",
+  "text": "हाँ सही है",
+  "ctx": {
+   "confirming": true
+  },
+  "expect": {
+   "intent": "confirm"
+  }
+ },
+ {
+  "cat": "confirm",
+  "text": "nahi",
+  "ctx": {
+   "confirming": true
+  },
+  "expect": {
+   "intent": "deny"
+  }
+ },
+ {
+  "cat": "confirm",
+  "text": "नहीं",
+  "ctx": {
+   "confirming": true
+  },
+  "expect": {
+   "intent": "deny"
+  }
+ },
+ {
+  "cat": "confirm",
+  "text": "galat hai",
+  "ctx": {
+   "confirming": true
+  },
+  "expect": {
+   "intent": "deny"
+  }
+ },
+ {
+  "cat": "confirm",
+  "text": "no",
+  "ctx": {
+   "confirming": true
+  },
+  "expect": {
+   "intent": "deny"
+  }
+ },
+ {
+  "cat": "confirm",
+  "text": "nahi theek nahi hai",
+  "ctx": {
+   "confirming": true
+  },
+  "expect": {
+   "intent": "deny"
+  }
+ },
+ {
+  "cat": "confirm",
+  "text": "cancel karo",
+  "ctx": {
+   "confirming": true
+  },
+  "expect": {
+   "intent": "deny"
+  }
+ },
+ {
+  "cat": "answers",
+  "text": "saat",
+  "ctx": {
+   "intent": "symptom",
+   "ask": "severity"
+  },
+  "expect": {
+   "intent": "symptom",
+   "slots": {
+    "severity": 7
+   }
+  }
+ },
+ {
+  "cat": "answers",
+  "text": "das mein se aath",
+  "ctx": {
+   "intent": "symptom",
+   "ask": "severity"
+  },
+  "expect": {
+   "intent": "symptom",
+   "slots": {
+    "severity": 10
+   }
+  }
+ },
+ {
+  "cat": "answers",
+  "text": "5",
+  "ctx": {
+   "intent": "symptom",
+   "ask": "severity"
+  },
+  "expect": {
+   "intent": "symptom",
+   "slots": {
+    "severity": 5
+   }
+  }
+ },
+ {
+  "cat": "answers",
+  "text": "nahi",
+  "ctx": {
+   "intent": "symptom",
+   "ask": "other"
+  },
+  "expect": {
+   "intent": "symptom",
+   "slots": {
+    "other": "None"
+   }
+  }
+ },
+ {
+  "cat": "answers",
+  "text": "kuch nahi",
+  "ctx": {
+   "intent": "symptom",
+   "ask": "meds"
+  },
+  "expect": {
+   "intent": "symptom",
+   "slots": {
+    "meds": "None"
+   }
+  }
+ },
+ {
+  "cat": "answers",
+  "text": "paanch sau",
+  "ctx": {
+   "intent": "medicine",
+   "ask": "dose"
+  },
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "dose": 500
+   }
+  }
+ },
+ {
+  "cat": "answers",
+  "text": "500 mg",
+  "ctx": {
+   "intent": "medicine",
+   "ask": "dose"
+  },
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "dose": 500
+   }
+  }
+ },
+ {
+  "cat": "answers",
+  "text": "pehli wali",
+  "ctx": {
+   "intent": "medicine",
+   "ask": "dose",
+   "options": [
+    "250",
+    "500",
+    "850",
+    "1000"
+   ]
+  },
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "dose": 250
+   }
+  }
+ },
+ {
+  "cat": "answers",
+  "text": "subah aur raat",
+  "ctx": {
+   "intent": "medicine",
+   "ask": "times"
+  },
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "times": [
+     "morning",
+     "night"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "answers",
+  "text": "raat ko sone se pehle",
+  "ctx": {
+   "intent": "medicine",
+   "ask": "times"
+  },
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "times": [
+     "night"
+    ]
+   }
+  }
+ },
+ {
+  "cat": "answers",
+  "text": "dusri",
+  "ctx": {
+   "intent": "medicine",
+   "ask": "name",
+   "options": [
+    "Metformin",
+    "Metoprolol"
+   ]
+  },
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Metoprolol"
+   }
+  }
+ },
+ {
+  "cat": "answers",
+  "text": "teesri wali",
+  "ctx": {
+   "intent": "medicine",
+   "ask": "name",
+   "options": [
+    "Metopole",
+    "Metrozol",
+    "Metoprolol"
+   ]
+  },
+  "expect": {
+   "intent": "medicine",
+   "slots": {
+    "name": "Metoprolol"
+   }
+  }
+ },
+ {
+  "cat": "not-medicine",
+  "text": "subah se pet mein dard hai",
+  "expect": {
+   "notIntent": "medicine"
+  }
+ },
+ {
+  "cat": "not-medicine",
+  "text": "raat ko neend nahi aati",
+  "expect": {
+   "notIntent": "medicine"
+  }
+ },
+ {
+  "cat": "not-medicine",
+  "text": "hello kaise ho",
+  "expect": {
+   "notIntent": "medicine"
+  }
+ },
+ {
+  "cat": "not-medicine",
+  "text": "khane ke baad ulti hoti hai",
+  "expect": {
+   "notIntent": "medicine"
+  }
+ },
+ {
+  "cat": "not-medicine",
+  "text": "sugar ka level kya tha",
+  "expect": {
+   "notIntent": "medicine"
+  }
+ }
+]

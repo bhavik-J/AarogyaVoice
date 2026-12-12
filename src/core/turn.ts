@@ -1,6 +1,7 @@
 // The conversation state machine: IDLE → LISTENING → CLARIFYING → CONFIRMING → SAVED (+ RED_FLAG).
 // Pure: takes the current flow and one understood utterance, returns what to say and do next.
 import { bothWays } from './guards'
+import { lookup, usualStrengths } from './meddir'
 import type { Parsed, TimeSlot } from './rules'
 
 export type Lang = 'hi' | 'en'
@@ -52,12 +53,35 @@ export const SAY = {
     'यह गंभीर हो सकता है। अभी डॉक्टर को दिखाइए या 112 पर कॉल कीजिए।'),
 }
 
-export function readBack(f: Flow, lang: Lang): string {
+const ingredients = (name: string) => (lookup(name).generic || name).split(' + ').map((g) => g.trim())
+const base = (g: string) => g.split(' ')[0].toLowerCase() // "Metoprolol Succinate" ~ "Metoprolol"
+
+/** A fact from the person's own list (never advice): the same medicine or ingredient is already there. */
+export function sameIngredientNote(name: string, mine: string[], lang: Lang): string {
+  for (const other of mine) {
+    if (other.toLowerCase() === name.toLowerCase()) {
+      return L(lang, ` Note: ${name} is already in your medicines.`, ` ध्यान दें: ${name} पहले से आपकी दवाइयों में है।`)
+    }
+    const shared = ingredients(name).find((g) => ingredients(other).some((o) => base(o) === base(g)))
+    if (shared && base(other) === base(shared)) {
+      return L(lang, ` Note: this has ${shared}, which you already take. Please confirm with your doctor.`,
+        ` ध्यान दें: इसमें ${shared} है, जो आप पहले से ले रहे हैं। डॉक्टर से पक्का कर लें।`)
+    }
+    if (shared) {
+      return L(lang, ` Note: this has ${shared}, which is also in ${other}. Please confirm with your doctor.`,
+        ` ध्यान दें: इसमें ${shared} है, जो ${other} में भी है। डॉक्टर से पक्का कर लें।`)
+    }
+  }
+  return ''
+}
+
+export function readBack(f: Flow, lang: Lang, mine: string[] = []): string {
   const s = f.slots
   if (f.intent === 'medicine') {
+    const note = sameIngredientNote(s.name, mine, lang)
     return L(lang,
-      `${s.name} ${s.dose} mg (${bothWays(s.dose)}), ${timesText(s.times, lang)}${foodText(s.food, lang)}. Is that right?`,
-      `${s.name} ${s.dose} mg (${bothWays(s.dose)}), ${timesText(s.times, lang)}${foodText(s.food, lang)}। सही है?`)
+      `${s.name} ${s.dose} mg (${bothWays(s.dose)}), ${timesText(s.times, lang)}${foodText(s.food, lang)}.${note} Is that right?`,
+      `${s.name} ${s.dose} mg (${bothWays(s.dose)}), ${timesText(s.times, lang)}${foodText(s.food, lang)}।${note} सही है?`)
   }
   return L(lang,
     `${s.complaint}. Since: ${s.since}. Severity ${s.severity} out of 10 (${bothWays(s.severity)}). Other symptoms: ${s.other}. Medicines taken: ${s.meds}. Shall I save this?`,
@@ -66,7 +90,8 @@ export function readBack(f: Flow, lang: Lang): string {
 
 const empty = (v: any) => v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)
 
-export function advance(flow: Flow, lang: Lang): Step {
+/** `mine`: names of the medicines already in the person's schedule. */
+export function advance(flow: Flow, lang: Lang, mine: string[] = []): Step {
   const { slots } = flow
   if (flow.intent === 'medicine' && slots.nameOptions?.length > 1 && !slots.name) {
     const opts: string[] = slots.nameOptions
@@ -82,11 +107,23 @@ export function advance(flow: Flow, lang: Lang): Step {
     const [en, hi] = QUESTION[missing]
     return { mode: 'CLARIFYING', flow: { ...flow, ask: missing, options: undefined, confirming: false }, say: L(lang, en, hi) }
   }
+  // A dose the medicine isn't sold in is most likely misheard ("pachaas" for "paanch sau"): ask once.
+  const usual = flow.intent === 'medicine' && !slots.doseChecked ? usualStrengths(slots.name) : []
+  if (usual.length && !usual.includes(Number(slots.dose))) {
+    const shown = usual.slice(0, 4).sort((a, b) => a - b)
+    const list = L(lang, `${shown.slice(0, -1).join(', ')} or ${shown.at(-1)}`, `${shown.slice(0, -1).join(', ')} या ${shown.at(-1)}`)
+    return {
+      mode: 'CLARIFYING',
+      flow: { ...flow, slots: { ...slots, doseChecked: true }, ask: 'dose', options: shown.map(String), confirming: false },
+      say: L(lang, `${slots.name} usually comes in ${list} mg. You said ${slots.dose}. Which one is yours?`,
+        `${slots.name} आम तौर पर ${list} mg में आती है। आपने ${slots.dose} बोला। आपकी कितने mg की है?`),
+    }
+  }
   const done = { ...flow, ask: undefined, options: undefined, confirming: true }
-  return { mode: 'CONFIRMING', flow: done, say: readBack(done, lang) }
+  return { mode: 'CONFIRMING', flow: done, say: readBack(done, lang, mine) }
 }
 
-export function step(flow: Flow | null, p: Parsed, lang: Lang): Step {
+export function step(flow: Flow | null, p: Parsed, lang: Lang, mine: string[] = []): Step {
   if (p.red_flag) return { mode: 'RED_FLAG', flow: null, say: SAY.redFlag(lang) }
 
   if (flow?.confirming) {
@@ -100,7 +137,7 @@ export function step(flow: Flow | null, p: Parsed, lang: Lang): Step {
     const slots = { ...flow.slots }
     for (const [k, v] of Object.entries(p.slots ?? {})) if (!empty(v)) slots[k] = v
     if (p.slots?.name) delete slots.nameOptions
-    return advance({ intent: flow.intent, slots }, lang)
+    return advance({ intent: flow.intent, slots }, lang, mine)
   }
 
   switch (p.intent) {
@@ -108,7 +145,7 @@ export function step(flow: Flow | null, p: Parsed, lang: Lang): Step {
     case 'history': return { mode: 'IDLE', flow: null, say: '', action: { type: 'history', topic: p.slots?.topic ?? 'summary' } }
     case 'report': return { mode: 'IDLE', flow: null, say: '', action: { type: 'report' } }
     case 'symptom':
-    case 'medicine': return advance({ intent: p.intent, slots: p.slots ?? {} }, lang)
+    case 'medicine': return advance({ intent: p.intent, slots: p.slots ?? {} }, lang, mine)
     default: return { mode: 'IDLE', flow: null, say: SAY.unclear(lang) }
   }
 }
