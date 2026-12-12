@@ -3,6 +3,7 @@
 import { createServer } from 'node:http'
 import { readFile, stat } from 'node:fs/promises'
 import { extname, join, normalize, resolve } from 'node:path'
+import { gzipSync } from 'node:zlib'
 
 const PORT = Number(process.env.PORT) || 3000
 const KEY = process.env.ANTHROPIC_API_KEY?.trim()
@@ -12,7 +13,7 @@ const DIST = resolve('dist')
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css',
   '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon',
-  '.pdf': 'application/pdf', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json',
+  '.pdf': 'application/pdf', '.tsv': 'text/tab-separated-values; charset=utf-8', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json',
 }
 
 const SYSTEM = `You understand one spoken sentence for AarogyaVoice, a health records helper for Indian patients.
@@ -65,6 +66,8 @@ async function turn(req, res) {
   }
 }
 
+const gzipped = new Map() // compressed once per file while the server runs
+
 async function serveStatic(req, res) {
   let path
   try { path = decodeURIComponent(new URL(req.url, 'http://x').pathname) } catch { return json(res, 400, { error: 'bad_url' }) }
@@ -76,9 +79,15 @@ async function serveStatic(req, res) {
     file = join(DIST, 'index.html') // single-page app: unknown paths show the app
   }
   try {
-    const body = await readFile(file)
+    let body = await readFile(file)
     const cache = file.includes(`${DIST}/assets/`) ? 'public, max-age=31536000, immutable' : 'no-cache'
-    res.writeHead(200, { 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream', 'Cache-Control': cache })
+    const headers = { 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream', 'Cache-Control': cache, Vary: 'Accept-Encoding' }
+    // Text files are sent compressed (the medicine directory goes from 2.4 MB to about 0.85 MB).
+    if (/text|javascript|json|svg/.test(headers['Content-Type']) && body.length > 1024 && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '')) {
+      body = gzipped.get(file) ?? gzipped.set(file, gzipSync(body)).get(file)
+      headers['Content-Encoding'] = 'gzip'
+    }
+    res.writeHead(200, headers)
     res.end(body)
   } catch {
     res.writeHead(500, { 'Content-Type': 'text/plain' })

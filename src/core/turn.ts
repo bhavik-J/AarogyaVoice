@@ -29,7 +29,7 @@ const QUESTION: Record<string, [string, string]> = {
   severity: ['On a scale of 1 to 10, how bad is it?', 'एक से दस में, तकलीफ़ कितनी है?'],
   other: ['Any other symptoms?', 'कोई और तकलीफ़ भी है?'],
   meds: ['Which medicines have you taken for it? You can speak, type, or take a photo.', 'इसके लिए कौन सी दवाई ली है? बोलिए, लिखिए, या फ़ोटो लीजिए।'],
-  name: ['Which medicine?', 'कौन सी दवाई?'],
+  name: ['Which medicine? Say the name, or search the list.', 'कौन सी दवाई? नाम बोलिए, या सूची में खोजिए।'],
   dose: ['How many mg?', 'कितने mg की?'],
   times: ['When do you take it: morning, afternoon or night?', 'कब लेनी है: सुबह, दोपहर या रात?'],
 }
@@ -69,8 +69,13 @@ const empty = (v: any) => v === undefined || v === null || v === '' || (Array.is
 export function advance(flow: Flow, lang: Lang): Step {
   const { slots } = flow
   if (flow.intent === 'medicine' && slots.nameOptions?.length > 1 && !slots.name) {
-    const [a, b] = slots.nameOptions
-    return { mode: 'CLARIFYING', flow: { ...flow, ask: 'name', options: slots.nameOptions }, say: L(lang, `${a} or ${b}?`, `${a} या ${b}?`) }
+    const opts: string[] = slots.nameOptions
+    const spoken = opts.slice(0, 3)
+    const list = L(lang, `${spoken.slice(0, -1).join(', ')} or ${spoken.at(-1)}`, `${spoken.slice(0, -1).join(', ')} या ${spoken.at(-1)}`)
+    return {
+      mode: 'CLARIFYING', flow: { ...flow, ask: 'name', options: opts },
+      say: L(lang, `Which medicine: ${list}? Or choose from the list.`, `कौन सी दवाई: ${list}? या नीचे की सूची से चुनिए।`),
+    }
   }
   const missing = REQUIRED[flow.intent].find((k) => empty(slots[k]))
   if (missing) {

@@ -118,3 +118,11 @@ tr.out td { color: var(--warn); font-weight: 700; }
   body.print-one .printing { position: absolute; left: 0; top: 0; width: 100%; box-shadow: none; color: #000; }
   .no-print { display: none !important; }
 }
+
+/* Medicine chooser */
+.med-picker h2 { margin: 0 0 6px; font-size: 1.15rem; }
+.med-options { display: grid; gap: 10px; margin-top: 10px; }
+.med-option { display: flex; align-items: center; gap: 14px; text-align: left; width: 100%; }
+.med-option small { display: block; font-weight: 400; color: var(--muted); font-size: .85rem; }
+.med-option .num { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; box-shadow: var(--pressed); color: var(--accent); }
+.vocab-aliases { font-size: .85rem; color: var(--muted); }

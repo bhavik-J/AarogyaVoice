@@ -1,6 +1,7 @@
 // Built-in understanding for Hindi / English / Hinglish. Used when no AI key is set or the AI is down.
 // Returns the same shape the AI returns, so the rest of the app doesn't care which one answered.
-import { firstNumber, isRedFlag, matchMedicine, norm } from './guards'
+import { firstNumber, isRedFlag, norm } from './guards'
+import { findMedicine, matchMedicine, medKey } from './meddir'
 
 export type Intent = 'symptom' | 'medicine' | 'report' | 'history' | 'undo' | 'confirm' | 'deny' | 'unclear'
 export type TimeSlot = 'morning' | 'afternoon' | 'evening' | 'night'
@@ -35,9 +36,22 @@ const TIMES: [TimeSlot, string[]][] = [
   ['evening', ['shaam', 'sham', 'evening']],
   ['night', ['raat', 'rat', 'night', 'dinner', 'sone se pahale', 'sote samay', 'bedtime']],
 ]
-const STOP = new Set(['karo', 'kariye', 'kijiye', 'subah', 'raat', 'khane', 'baad', 'pahale', 'pehle', 'tablet', 'medicine', 'dawai',
-  'morning', 'night', 'evening', 'after', 'before', 'food', 'daily', 'shaam', 'dopahar', 'meri', 'mera', 'lena', 'leni', 'jodo',
-  'roz', 'aur', 'and', 'with', 'goli', 'capsule', 'please', 'mujhe', 'lagta', 'lagti'])
+// Everyday Hindi/English words that must never be read as a medicine name (the directory has 177,000 brands).
+const STOP = new Set(`karo kar kariye kijiye karni karna subah subha raat rat khane khana khaana khake baad bad pahale pehle pahle
+  tablet tablets medicine medicines dawai davai dava dawa davaiyan dawaiyan goli capsule syrup morning night evening afternoon
+  after before food daily shaam sham dopahar meri mera mere apna apni lena leni lete leti leta liya lo jodo add roz rozana
+  aur and with please mujhe lagta lagti hai hain mein men main ko ka ki ke se par pe bhi toh to ye yah wo vah din har baar bar
+  wali wala vali vala dena dijiye chahiye abhi kal aaj sugar pressure doctor daktar dard nahi nahin haan han take taking have
+  the my for one two three times once twice time day days raha rahi rahe hoon hun tha thi sath saath liye khali pet ek do
+  teen char hello okay thik theek naam name list`.split(/\s+/))
+
+const ORDINALS = [
+  ['pehli', 'pahali', 'pahli', 'pehla', 'pahala', 'first', '1', 'ek', 'number ek'],
+  ['dusri', 'doosri', 'dusra', 'doosra', 'second', '2', 'do'],
+  ['teesri', 'tisri', 'tisari', 'teesra', 'third', '3', 'teen', 'tin'],
+  ['chauthi', 'chautha', 'fourth', '4', 'char'],
+  ['panchvi', 'paanchvi', 'panchva', 'fifth', '5', 'panch'],
+]
 
 const has = (t: string, words: string[]) => words.some((w) => ` ${t} `.includes(` ${w} `))
 
@@ -58,12 +72,22 @@ export function extractTimes(t: string): TimeSlot[] {
 export function extractMedicine(text: string, myMeds: string[]) {
   const t = norm(text)
   const slots: Record<string, any> = {}
-  for (const w of t.split(' ')) {
-    if (w.length < 4 || STOP.has(w) || /\d/.test(w)) continue
-    const m = matchMedicine(w, myMeds)
-    if (m.length === 1) { slots.name = m[0]; break }
-    if (m.length > 1) { slots.nameOptions = m; break }
+  const words = t.split(' ')
+  let options: string[] | undefined, heard: string | undefined
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i]
+    if (w.length < 3 || STOP.has(w) || /\d/.test(w)) continue
+    // Two-word brands: "glycomet gp" → Glycomet-GP (exact matches only).
+    const next = words[i + 1]
+    if (next && !STOP.has(next) && !/\d/.test(next)) {
+      const pair = findMedicine(`${w} ${next}`, 5, myMeds).sure
+      if (pair && medKey(pair.name) === medKey(w + next)) { slots.name = pair.name; slots.heardName = `${w} ${next}`; break }
+    }
+    const m = findMedicine(w, 5, myMeds)
+    if (m.sure) { slots.name = m.sure.name; slots.heardName = w; break }
+    if (!options && w.length >= 4 && m.options.length) { options = m.options.map((o) => o.name); heard = w }
   }
+  if (!slots.name && options) { slots.nameOptions = options; slots.heardName = heard }
   const dose = firstNumber(text)
   if (dose !== undefined) slots.dose = dose
   const times = extractTimes(t)
@@ -87,8 +111,8 @@ function answerSlot(slot: string, text: string, t: string, ctx: Ctx): Record<str
       return { [slot]: none ? 'None' : text.trim() }
     case 'name': {
       if (ctx.options?.length) {
-        if (has(t, ['pehli', 'pahali', 'pahli', 'first', 'pehla', 'pahala'])) return { name: ctx.options[0] }
-        if (has(t, ['dusri', 'doosri', 'second', 'dusra'])) return { name: ctx.options[1] }
+        const nth = ORDINALS.findIndex((words) => has(t, words))
+        if (nth >= 0 && ctx.options[nth]) return { name: ctx.options[nth] }
         const pick = matchMedicine(t.split(' ')[0], ctx.options).filter((o) => ctx.options!.includes(o))
         if (pick.length === 1) return { name: pick[0] }
       }

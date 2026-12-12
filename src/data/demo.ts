@@ -42,5 +42,9 @@ export function demoData() {
       v(r2, ago(100), 'Creatinine', 1.0, 'mg/dL', 0.7, 1.3),
     ],
     events: [],
+    vocab: [
+      { id: 'demo-vocab-1', createdAt: ago(200), name: 'Metformin', aliases: ['metformeen'] },
+      { id: 'demo-vocab-2', createdAt: ago(150), name: 'Amlodipine', aliases: [] },
+    ],
   }
 }

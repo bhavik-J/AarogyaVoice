@@ -9,6 +9,8 @@ import { foodText, L, SAY, step, type Action, type Flow, type Lang, type Mode } 
 import { answer, reportsNewestFirst, valuesOf } from './core/vault'
 import { MicIcon, Panels, Summary, type Tab } from './ui/Panels'
 import { Welcome } from './ui/Welcome'
+import { MedPicker } from './ui/MedPicker'
+import { fetchDirectory, lookup, setLearned, type Med } from './core/meddir'
 
 const savedLang = (): Lang | null => { try { const l = localStorage.getItem('av-lang'); return l === 'en' || l === 'hi' ? l : null } catch { return null } }
 
@@ -43,8 +45,9 @@ export default function App() {
   const stopListening = useRef<(() => void) | null>(null)
   const typedRef = useRef<HTMLInputElement>(null)
 
-  const refresh = async () => { const d = await db.loadAll(); setData(d); return d }
-  useEffect(() => { checkAI().then(setAi) }, [])
+  const refresh = async () => { const d = await db.loadAll(); setLearned(d.vocab); setData(d); return d }
+  const [dirSize, setDirSize] = useState(0)
+  useEffect(() => { checkAI().then(setAi); fetchDirectory().then(setDirSize) }, [])
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 10_000); return () => clearTimeout(t) }, [toast])
 
   const restMode = (): Mode => { const f = S.current.flow; return f ? (f.confirming ? 'CONFIRMING' : 'CLARIFYING') : 'IDLE' }
@@ -160,7 +163,10 @@ export default function App() {
         await db.saveUndoable('symptoms', [{ ...base, complaint: s.complaint, since: s.since, severity: s.severity, other: s.other, meds: s.meds, medsPhoto: s.medsPhoto }])
         setTab('symptoms')
       } else {
-        await db.saveUndoable('medicines', [{ ...base, name: s.name, dose: s.dose, times: s.times, food: s.food }])
+        // Also remember the name (and how it was said) in "My medicines"; "undo" takes both back.
+        const learned = await db.medicineListChange(s.name, s.heardName, lookup(s.name).generic || undefined)
+        await db.saveUndoable('medicines', [{ ...base, name: s.name, dose: s.dose, times: s.times, food: s.food }],
+          learned ? [{ store: 'vocab', recs: [learned.next] }] : [], learned?.prev ? [{ store: 'vocab', recs: [learned.prev] }] : [])
         setTab('medicines')
       }
       await refresh()
@@ -325,6 +331,19 @@ export default function App() {
     setProfileId(null)
   }
 
+  /** A name chosen in the medicine chooser answers the "which medicine?" question. */
+  function pickMedicine(m: Med) {
+    const f = S.current.flow
+    if (!f) return
+    stopListening.current?.()
+    stopListening.current = null
+    voice.current = false
+    const s = step(f, { intent: f.intent, language: 'hi', red_flag: false, slots: { name: m.name } }, lang)
+    setFlow(s.flow)
+    setMode(s.mode)
+    say(s.say)
+  }
+
   function onMedsPhoto(file: File) {
     const f = S.current.flow
     if (!f) return
@@ -418,6 +437,11 @@ export default function App() {
             <button className="btn danger" onClick={() => { voice.current = false; handleText('nahi') }}>{L(lang, 'No', 'नहीं')}</button>
           </div>
         )}
+        {mode === 'CLARIFYING' && flow?.ask === 'name' && (
+          <div style={{ width: '100%' }}>
+            <MedPicker lang={lang} options={(flow.options ?? []).map(lookup)} heard={flow.slots.heardName} onPick={pickMedicine} />
+          </div>
+        )}
         {mode === 'CLARIFYING' && flow?.ask === 'meds' && (
           <div className="row" role="group" aria-label={L(lang, 'Answer about medicines', 'दवाई के बारे में जवाब')} style={{ justifyContent: 'center' }}>
             <label className="btn primary" style={{ display: 'inline-flex', alignItems: 'center' }}>
@@ -449,7 +473,7 @@ export default function App() {
       <Panels tab={tab} setTab={setTab} data={data} lang={lang} selectedReport={selectedReport} setSelectedReport={setSelectedReport}
         onUpload={onUpload} onSample={onSample} onExplain={(id) => explainReport(id)} onRemind={remindNow} onPrint={printBlock}
         onSummary={() => setShowSummary(true)} onExport={onExport} onDeleteAll={onDeleteAll}
-        onLoadDemo={profileId === db.DEMO_ID ? async () => { await db.loadDemo(); await refresh() } : undefined} />
+        dirSize={dirSize} onRefresh={refresh} onLoadDemo={profileId === db.DEMO_ID ? async () => { await db.loadDemo(); await refresh() } : undefined} />
 
       <p className="disclaimer">{L(lang,
         'AarogyaVoice helps you keep and understand your own records. It does not diagnose or replace your doctor. Records stay on this device; only the sentence you just said is sent to be understood.',

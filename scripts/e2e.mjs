@@ -42,6 +42,11 @@ await page.goto(URL)
 const ok = (cond, msg) => { if (!cond) throw new Error('FAIL: ' + msg); console.log('✓', msg) }
 const type = async (t) => { await page.fill('input[aria-label="अपना संदेश लिखिए"]', t); await page.click('button:has-text("भेजें")') }
 const bot = () => page.locator('.transcript .bot').innerText()
+// Tap the mic only once the app has stopped its own hands-free listening (a tap while listening turns it off).
+const mic = async () => {
+  for (let calm = 0; calm < 3;) { calm = (await page.locator('button.mic.live').count()) ? 0 : calm + 1; await page.waitForTimeout(250) }
+  await page.click('button.mic')
+}
 
 await page.waitForSelector('text=Hindi ya English?')
 await page.screenshot({ path: `${OUT}/0-onboarding-${scheme}.png` })
@@ -54,7 +59,7 @@ ok(true, 'existing profile opened by saying the name')
 
 // F1 by voice, hands-free
 await page.evaluate(() => { window.__queue = [['pet mein dard hai', 0.92], ['do din se', 0.9], ['saat', 0.9], ['ulti bhi', 0.88], ['nahi', 0.9]] })
-await page.click('button.mic')
+await mic()
 await page.waitForSelector('text=हाँ, सेव करें')
 await page.screenshot({ path: `${OUT}/1-confirm-${scheme}.png` })
 const gap = await page.evaluate(() => window.__saidAt.filter((t) => t >= window.__heardAt)[0] - window.__heardAt)
@@ -62,14 +67,14 @@ ok(gap >= 1000, `waits ${gap} ms after an answer before speaking the next line (
 ok(await page.evaluate(() => ['यह कब से हो रहा है?', 'एक से दस में, तकलीफ़ कितनी है?', 'कोई और तकलीफ़ भी है?', 'इसके लिए कौन सी दवाई ली है?'].every((q) => window.__said.includes(q))), 'every follow-up question was spoken aloud in full')
 ok((await bot()).includes('सात, seven'), 'symptom read-back (severity both ways) stays on screen')
 await page.evaluate(() => { window.__queue = [['haan', 0.9]] })
-await page.click('button.mic')
+await mic()
 await page.waitForSelector('.card:has-text("pet mein dard hai")')
 ok(true, 'symptom saved as a doctor card after "haan"')
 await page.screenshot({ path: `${OUT}/2-symptom-card-${scheme}.png`, fullPage: true })
 
 // Low confidence → asks to repeat, shows editable transcript
 await page.evaluate(() => { window.__queue = [['kuch', 0.4]] })
-await page.click('button.mic')
+await mic()
 await page.waitForSelector('text=यही सही है')
 ok(true, 'low confidence shows the edit box and does not act')
 
@@ -83,6 +88,31 @@ ok(true, 'medicine saved')
 await type('galat hai')
 await page.waitForSelector('.item:has-text("Telmisartan")', { state: 'detached' })
 ok(true, '"galat hai" undoes the last save')
+
+// Medicine directory: unsure name → chooser → remembered next time
+await page.waitForFunction(() => fetch('/medicines.tsv').then((r) => r.ok))
+await type('metropol 50 subah add karo')
+await page.waitForSelector('.med-picker')
+ok(await page.locator('.med-picker .med-option:has(b:text-is("Metoprolol"))').count() > 0, 'misheard "metropol" opens the chooser with Metoprolol in it')
+await page.screenshot({ path: `${OUT}/10-med-picker-${scheme}.png` })
+await page.click('.med-picker .med-option:has(b:text-is("Metoprolol"))')
+await page.waitForSelector('text=हाँ, सेव करें')
+await page.click('button:has-text("हाँ, सेव करें")')
+await page.waitForSelector('.item:has-text("Metoprolol 50 mg")')
+await page.waitForSelector('.item:has-text("Metoprolol") >> text=metropol')
+ok(true, 'chosen medicine saved, and "metropol" remembered in My medicines')
+await type('metropol 25 raat add karo')
+await page.waitForSelector('text=हाँ, सेव करें')
+ok(await page.locator('.med-picker').count() === 0 && (await bot()).includes('Metoprolol 25 mg'), 'next time "metropol" is understood as Metoprolol with no question')
+await page.click('button:has-text("नहीं")')
+
+// My medicines: add by searching the directory
+await page.click('button:has-text("मेरी दवाई जोड़ें")')
+await page.fill('.med-picker input[type=search]', 'thyrono')
+await page.click('.med-picker .med-option:has(b:text-is("Thyronorm"))')
+await page.waitForSelector('.item:has-text("Thyronorm") >> text=Thyroxine')
+ok(true, 'medicine added to My medicines from a directory search, with its ingredient')
+await page.screenshot({ path: `${OUT}/11-my-medicines-${scheme}.png`, fullPage: true })
 
 // Red flag
 await type('seene mein dard ho raha hai')

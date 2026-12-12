@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
-import type { Data, Medicine } from '../core/db'
+import { forgetMedicine, learnMedicine, type Data, type Medicine } from '../core/db'
+import { lookup } from '../core/meddir'
+import { MedPicker } from './MedPicker'
 import { flag } from '../core/guards'
 import { localDate } from '../core/reminders'
 import { lastVoice, speak } from '../core/speech'
@@ -27,6 +29,7 @@ interface Props {
   selectedReport: string | null; setSelectedReport: (id: string) => void
   onUpload: (f: File) => void; onSample: () => void; onExplain: (id: string) => void; onRemind: (m: Medicine) => void
   onPrint: (id: string) => void; onSummary: () => void; onExport: () => void; onDeleteAll: () => void; onLoadDemo?: () => void
+  dirSize: number; onRefresh: () => void
 }
 
 function BlobImage({ blob, alt }: { blob: Blob; alt: string }) {
@@ -48,7 +51,7 @@ export function Panels(p: Props) {
         ))}
       </nav>
       {tab === 'symptoms' && <Symptoms {...p} />}
-      {tab === 'medicines' && <Medicines {...p} />}
+      {tab === 'medicines' && <><Medicines {...p} /><MyMedicines {...p} /></>}
       {tab === 'reports' && <Reports {...p} />}
       {tab === 'timeline' && <Timeline {...p} />}
     </>
@@ -104,6 +107,7 @@ function Medicines({ data, lang, onRemind }: Props) {
           <div className="icon" aria-hidden="true">💊</div>
           <div style={{ flex: 1 }}>
             <h3>{medLabel(m)}</h3>
+            {lookup(m.name).generic && <p>{lookup(m.name).generic}</p>}
             <p>{medTimes(m, lang)}</p>
             <div className="row" style={{ marginTop: 6, gap: 6 }}>
               {m.times.map((slot) => {
@@ -122,6 +126,43 @@ function Medicines({ data, lang, onRemind }: Props) {
           🔔 {L(lang, 'Allow reminder notifications', 'रिमाइंडर नोटिफ़िकेशन चालू करें')}
         </button>
       )}
+    </section>
+  )
+}
+
+/** The person's own medicine names: matched first, so the app does not confuse them next time. */
+function MyMedicines({ data, lang, dirSize, onRefresh }: Props) {
+  const [adding, setAdding] = useState(false)
+  const [note, setNote] = useState('')
+  const list = [...data.vocab].sort((a, b) => a.name.localeCompare(b.name))
+  async function add(name: string, generic: string) {
+    await learnMedicine(name, undefined, generic || undefined)
+    setNote(L(lang, `${name} added to your list.`, `${name} आपकी सूची में जुड़ गई।`))
+    setAdding(false)
+    onRefresh()
+  }
+  return (
+    <section className="card">
+      <h2 style={{ margin: 0, fontSize: '1.15rem' }}>📒 {L(lang, 'My medicines', 'मेरी दवाइयों की सूची')}</h2>
+      <p className="small muted">{L(lang,
+        `Medicines you take are recognised first, including the way you say them. The app also knows ${dirSize ? dirSize.toLocaleString('en-IN') : 'many'} medicines sold in India.`,
+        `आपकी दवाइयाँ सबसे पहले पहचानी जाती हैं, आप उन्हें जैसे भी बोलें। ऐप भारत में बिकने वाली ${dirSize ? dirSize.toLocaleString('en-IN') : 'हज़ारों'} दवाइयाँ भी जानता है।`)}</p>
+      {list.map((v) => (
+        <div className="item" key={v.id}>
+          <div className="icon" aria-hidden="true">💊</div>
+          <div style={{ flex: 1 }}>
+            <h3>{v.name}</h3>
+            {(v.generic || lookup(v.name).generic) && <p>{v.generic || lookup(v.name).generic}</p>}
+            {v.aliases.length > 0 && <p className="vocab-aliases">{L(lang, 'Also understood as: ', 'ऐसे बोलने पर भी समझेगा: ')}{v.aliases.join(', ')}</p>}
+          </div>
+          <button className="btn" aria-label={L(lang, `Remove ${v.name}`, `${v.name} हटाएँ`)} onClick={async () => { await forgetMedicine(v.id); onRefresh() }}>✕</button>
+        </div>
+      ))}
+      {!list.length && <p className="muted">{L(lang, 'No medicines in your list yet.', 'अभी आपकी सूची में कोई दवाई नहीं।')}</p>}
+      {note && <p className="small" role="status">{note}</p>}
+      {adding
+        ? <MedPicker lang={lang} title={L(lang, 'Add a medicine you take', 'जो दवाई आप लेते हैं, जोड़िए')} onPick={(m) => add(m.name, m.generic)} />
+        : <button className="btn primary" onClick={() => { setNote(''); setAdding(true) }}>➕ {L(lang, 'Add a medicine I take', 'मेरी दवाई जोड़ें')}</button>}
     </section>
   )
 }

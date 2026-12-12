@@ -1,6 +1,6 @@
 // Understanding one turn: the AI when a key is set on the server, the built-in rules otherwise.
 // Only this turn's sentence (and which question it answers) is sent. No records leave the device.
-import { matchMedicine } from './guards'
+import { matchMedicine } from './meddir'
 import { parseRules, type Ctx, type Intent, type Parsed, type TimeSlot } from './rules'
 
 const INTENTS: Intent[] = ['symptom', 'medicine', 'report', 'history', 'undo', 'confirm', 'deny', 'unclear']

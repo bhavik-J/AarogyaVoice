@@ -49,7 +49,7 @@ Every spoken reply is also shown as text, and everything can be done by tapping 
 | Situation | What the app does |
 |---|---|
 | Noise or low speech confidence (< 0.7) | Doesn't act. Shows what it heard in an edit box and asks again. After 2 tries, offers typing. |
-| Misheard medicine names ("metformeen", मेटफॉर्मिन) | Fuzzy-matches against about 150 common Indian medicines and your own list, and asks "Metformin या Metoprolol?" when unsure. |
+| Misheard medicine names ("metformeen", मेटफॉर्मिन, "tironorm") | Matches against a directory of **~178,000 medicines sold in India** (177,000 brand names + 1,660 generics), checking **your own medicine list first**. When unsure, it shows a chooser with the closest names and their ingredients, plus a search box over the whole directory. What you pick, and how you said it, is remembered for next time. |
 | Numbers | Read back both ways: "500 mg (पाँच सौ, five hundred)". Nothing is saved without "haan". |
 | Hinglish / Devanagari speech | Transliterated and understood; replies in your chosen language, keeping medicine and test names in English. |
 | 8 seconds of silence | Prompts once, then stops listening. |
@@ -57,6 +57,16 @@ Every spoken reply is also shown as text, and everything can be done by tapping 
 | Chest pain, breathlessness, fainting | Stops the flow and shows "see a doctor now / call 112". This check runs on the device before anything else. |
 | "Galat hai" / "undo" | Reverses the last save. |
 | No Hindi voice installed on the device | Speaks the Hindi line in Latin letters with an Indian-English voice, so the whole sentence is still read aloud. |
+
+## Medicine directory
+
+`public/medicines.tsv` holds the names of ~178,000 medicines sold in India: brand names without strength or form ("Glycomet-GP"), each with its generic ingredients ("Metformin + Glimepiride"), plus 1,660 generic names. It was built from the [Indian Medicine Dataset](https://github.com/junioralive/Indian-Medicine-Dataset) (names only; no prices or makers) by:
+
+```bash
+python3 -I scripts/build-medicine-directory.py path/to/indian_medicine_data.csv
+```
+
+Each person also has a **My medicines** list (Medicines tab). Medicines they save or add there, and the way they pronounced them, are matched before the directory, so "metropol" chosen once as Metoprolol is understood directly next time. "Galat hai" / undo also takes back what was learned.
 
 ## Privacy (accurate wording)
 
@@ -66,7 +76,9 @@ Records are stored **only on this device** (IndexedDB): no accounts and no cloud
 
 ```
 server.js            tiny Node server: serves the app + optional /api/turn AI proxy (no logs, no DB)
-src/core/guards.ts   red flags, fuzzy medicine match, Devanagari→Latin, numbers both ways, ranges
+src/core/guards.ts   red flags, Devanagari→Latin, numbers both ways, ranges
+src/core/meddir.ts   medicine directory: sound-alike matching, your own list first, search
+public/medicines.tsv medicine names (built by scripts/build-medicine-directory.py)
 src/core/rules.ts    built-in Hindi/English/Hinglish understanding (works with no key)
 src/core/turn.ts     conversation state machine: IDLE→LISTENING→CLARIFYING→CONFIRMING→SAVED
 src/core/llm.ts      AI understanding with validation, falls back to rules

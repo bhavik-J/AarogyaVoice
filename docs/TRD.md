@@ -32,7 +32,7 @@ The request carries only the current sentence and which question it answers (`ct
 - 8 s silence timer → one prompt → stop.
 - Yes/no at the confirmation step.
 - Numbers read back in Hindi and English words.
-- Fuzzy medicine match: normalised Levenshtein ≤ 0.34 against about 150 common Indian generics and brands plus the user's own medicines; two close matches → "A ya B?".
+- Medicine names (`src/core/meddir.ts`): a sound-alike key (ph→f, c/q→k, z→j, w→v, ee→i, doubled letters…) is compared by normalised Levenshtein. Order: the person's own list (`vocab` store, with remembered pronunciations, threshold 0.4) → the directory `public/medicines.tsv` (~178,000 names, loaded in the background, served gzipped; 0.2 for words of ≤ 5 letters, 0.34 otherwise; generics and the 5,000 most common brands rank slightly higher). "Sure" only on an exact match or a clear winner; otherwise up to 5 options are offered in a chooser. Everyday Hindi/English words are excluded, and two-word brands ("Glycomet GP") are tried as pairs.
 - Devanagari → Latin transliteration so Chrome's `hi-IN` output ("मेटफॉर्मिन") matches "Metformin".
 - Reference-range flags use the ranges printed on the report.
 - Reminders, snooze (15 min), missed after 2 unanswered reminders.
@@ -56,7 +56,8 @@ Chrome loads voices asynchronously, so `speak()` waits for `voiceschanged`. It p
 | `doseLogs` | medId, date (local YYYY-MM-DD), slot, status taken/missed |
 | `labReports` | title, fileName, file (Blob) |
 | `labValues` | reportId, name, value, unit, lo, hi |
-| `events` | store, recordIds[], extra[] (for undo) |
+| `events` | store, recordIds[], extra[], restore[] (for undo) |
+| `vocab` (v2) | name, generic, aliases[]: the person's own medicine names and how they said them |
 
 Seeded on first run with the demo patient (64, diabetic, 2 medicines, 2 lab reports, 6 days of dose logs).
 

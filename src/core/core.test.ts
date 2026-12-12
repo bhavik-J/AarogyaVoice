@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { bothWays, firstNumber, flag, isRedFlag, lowConfidence, matchMedicine, translit } from './guards'
+import { bothWays, firstNumber, flag, isRedFlag, lowConfidence, translit } from './guards'
+import { matchMedicine } from './meddir'
 import { parseRules, type Ctx } from './rules'
 import { step, type Flow } from './turn'
 import { parseRows, explain } from './reports'
@@ -15,7 +16,6 @@ describe('guards', () => {
     expect(matchMedicine('metformeen')).toEqual(['Metformin'])
     expect(matchMedicine(translit('मेटफॉर्मिन'))).toEqual(['Metformin'])
     expect(matchMedicine('metropol')).toContain('Metoprolol')
-    expect(matchMedicine('hello')).toEqual([])
   })
   it('reads numbers back both ways', () => {
     expect(bothWays(500)).toBe('पाँच सौ, five hundred')
@@ -78,7 +78,7 @@ describe('rules + state machine', () => {
   it('asks "A ya B?" when the medicine name is ambiguous, and cancels on "nahi"', () => {
     let s = step(null, { intent: 'medicine', language: 'hi', red_flag: false, slots: { nameOptions: ['Metformin', 'Metoprolol'], dose: 50, times: ['morning'] } }, 'hi')
     expect(s.flow?.ask).toBe('name')
-    expect(s.say).toBe('Metformin या Metoprolol?')
+    expect(s.say).toBe('कौन सी दवाई: Metformin या Metoprolol? या नीचे की सूची से चुनिए।')
     const f = s.flow!
     s = step(f, parseRules('dusri wali', { ...ctx, intent: f.intent, ask: f.ask, options: f.options }), 'hi')
     expect(s.mode).toBe('CONFIRMING')
@@ -192,5 +192,44 @@ describe('new-user profile answers', () => {
       { name: 'Amlodipine', dose: 5, times: [], food: undefined },
     ])
     expect(medsFromText('None')).toEqual([])
+  })
+})
+
+import { readFileSync } from 'node:fs'
+import { findMedicine, loadDirectory, searchDirectory, setLearned } from './meddir'
+import { extractMedicine } from './rules'
+
+describe('medicine directory (real data, public/medicines.tsv)', () => {
+  const n = loadDirectory(readFileSync('public/medicines.tsv', 'utf8'))
+  it('loads ~178,000 names', () => expect(n).toBeGreaterThan(170000))
+  it('recognises brands, generics and Indian pronunciations', () => {
+    expect(findMedicine('metformeen').sure?.name).toBe('Metformin')
+    expect(findMedicine(translit('मेटफॉर्मिन')).sure?.name).toBe('Metformin')
+    expect(findMedicine('tironorm').sure).toMatchObject({ name: 'Thyronorm', generic: 'Thyroxine' })
+    expect(findMedicine('parasitamol').sure?.name).toBe('Paracetamol')
+    expect(findMedicine('glycomet').sure).toMatchObject({ name: 'Glycomet', generic: 'Metformin' })
+  })
+  it('asks to choose when unsure, with the likely medicine in the list', () => {
+    const m = findMedicine('metropol')
+    expect(m.sure).toBeUndefined()
+    expect(m.options.map((o) => o.name)).toContain('Metoprolol')
+    expect(findMedicine('glaikomet').options[0].name).toBe('Glycomet')
+  })
+  it('never turns everyday words into medicines', () => {
+    for (const w of ['subah', 'hello', 'khane', 'raat', 'sugar', 'karo']) expect(findMedicine(w).sure).toBeUndefined()
+    expect(extractMedicine('subah aur raat khane ke baad', [])).not.toHaveProperty('name')
+  })
+  it('reads two-word brands and sentences', () => {
+    expect(extractMedicine('Glycomet GP 1 subah', [])).toMatchObject({ name: 'Glycomet-GP', dose: 1, times: ['morning'] })
+    expect(extractMedicine('mujhe Telma 40 raat ko leni hai', [])).toMatchObject({ name: 'Telma', dose: 40, times: ['night'] })
+  })
+  it('prefers the person\'s own medicines and remembers how they say them', () => {
+    setLearned([{ name: 'Metolar', aliases: ['metropol'] }])
+    expect(findMedicine('metropol').sure?.name).toBe('Metolar')
+    expect(findMedicine('metolar xl').sure?.name).toBe('Metolar')
+    setLearned([])
+  })
+  it('searches the directory as you type', () => {
+    expect(searchDirectory('glycom').map((m) => m.name)).toEqual(expect.arrayContaining(['Glycomet', 'Glycomet-GP']))
   })
 })

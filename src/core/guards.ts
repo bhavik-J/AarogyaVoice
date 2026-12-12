@@ -1,7 +1,4 @@
 // Deterministic checks that never depend on the AI: safety, numbers, fuzzy names, ranges.
-import MEDS from '../data/medicines.json'
-
-export const MEDICINES: string[] = MEDS
 
 // Red-flag phrases (Devanagari, romanised Hindi, English). Checked before anything else.
 const RED_FLAGS = [
@@ -72,21 +69,6 @@ export function lev(a: string, b: string): number {
     }
   }
   return d[b.length]
-}
-
-/** Best medicine names for a spoken word. One name = confident; two = ask "A ya B?". */
-export function matchMedicine(word: string, extra: string[] = []): string[] {
-  const w = norm(word)
-  if (w.length < 4) return []
-  const names = [...new Set([...extra, ...MEDICINES])]
-  const scored = names
-    .map((n) => ({ n, d: lev(w, n.toLowerCase()) / Math.max(n.length, w.length) }))
-    .filter((x) => x.d <= 0.34)
-    .sort((a, b) => a.d - b.d)
-  if (!scored.length) return []
-  if (scored[0].d === 0) return [scored[0].n]
-  const close = scored.filter((x) => x.d - scored[0].d < 0.1).slice(0, 2)
-  return close.map((x) => x.n)
 }
 
 // --- Numbers read back both ways ---
