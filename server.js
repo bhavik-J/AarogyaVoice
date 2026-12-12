@@ -81,6 +81,15 @@ async function turn(req, res) {
 
 const gzipped = new Map() // compressed once per file while the server runs
 
+/** The voice self-test page (/?voicetest) reports here; printed to this console only, never stored. Local only. */
+async function voiceTest(req, res) {
+  if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)) return json(res, 403, { error: 'local_only' })
+  let report
+  try { report = JSON.parse(await readBody(req, 8192)) } catch { return json(res, 400, { error: 'bad_report' }) }
+  console.log(`\n===== VOICE TEST REPORT ${new Date().toISOString()} =====\n${JSON.stringify(report, null, 2)}\n===== END =====`)
+  json(res, 200, { ok: true })
+}
+
 async function serveStatic(req, res) {
   let path
   try { path = decodeURIComponent(new URL(req.url, 'http://x').pathname) } catch { return json(res, 400, { error: 'bad_url' }) }
@@ -120,6 +129,7 @@ createServer((req, res) => {
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v)
   if (req.url === '/api/health') return json(res, 200, { ok: true, ai: AI_ON })
   if (req.url === '/api/turn' && req.method === 'POST') return turn(req, res)
+  if (req.url === '/api/voicetest' && req.method === 'POST') return voiceTest(req, res)
   if (req.method === 'GET' || req.method === 'HEAD') return serveStatic(req, res)
   json(res, 405, { error: 'method_not_allowed' })
 }).listen(PORT, () => console.log(`AarogyaVoice on http://localhost:${PORT} (AI ${AI_ON ? 'on' : 'off: basic voice mode'})`))

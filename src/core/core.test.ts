@@ -276,3 +276,13 @@ describe('robustness', () => {
     expect(ok.labReports).toEqual([])
   })
 })
+
+import { echo, READ_PAUSE_MS } from './speech'
+
+describe('saying answers back', () => {
+  it('keeps the answer on screen at least READ_PAUSE_MS, even with no speech engine', async () => {
+    const t0 = Date.now()
+    await echo('do din se', 'hi')
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(READ_PAUSE_MS - 5)
+  })
+})

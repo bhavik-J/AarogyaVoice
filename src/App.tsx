@@ -5,7 +5,7 @@ import { checkAI, understand } from './core/llm'
 import { pickBestHearing } from './core/rules'
 import { dueNow, reminderReply, SNOOZE_MS, type Due, type ReminderState } from './core/reminders'
 import { explain, parseRows, pdfLines } from './core/reports'
-import { canListen, listen, READ_PAUSE_MS, speak, speakerState, stopSpeaking } from './core/speech'
+import { canListen, echo, listen, READ_PAUSE_MS, speak, speakerState, stopSpeaking } from './core/speech'
 import { foodText, L, SAY, step, type Action, type Flow, type Lang, type Mode } from './core/turn'
 import { answer, reportsNewestFirst, valuesOf } from './core/vault'
 import { MicIcon, Panels, Summary, type Tab } from './ui/Panels'
@@ -106,10 +106,13 @@ export default function App() {
     // Of the engine's guesses, use the one that makes most sense here (e.g. names a real medicine).
     const text = pickBestHearing(alternatives, { intent: flow?.intent, ask: flow?.ask, options: flow?.options, confirming: flow?.confirming, myMeds: data?.medicines.map((m) => m.name) ?? [] }) || first
     silences.current = 0
-    // Show what was heard for a moment, so the user can check it before the app answers.
+    // Show, and say back, what was heard, so the user can check it before the app answers.
+    // Not for an emergency (no delay) or an unclear hearing (that gets "please repeat" instead).
     setYou(text)
     setReadBackPause(true)
-    await new Promise((r) => setTimeout(r, READ_PAUSE_MS))
+    if (isRedFlag(text)) { /* straight on */ }
+    else if (lowConfidence(confidence)) await new Promise((r) => setTimeout(r, READ_PAUSE_MS))
+    else await echo(text, lang)
     setReadBackPause(false)
     if (!isRedFlag(text) && lowConfidence(confidence)) {
       setYou(text)

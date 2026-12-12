@@ -1,6 +1,7 @@
 import { Component, StrictMode, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
+import { VoiceSelfTest } from './ui/VoiceSelfTest'
 import './styles/neu.css'
 
 /** If anything on screen crashes, show a calm message instead of a blank page. Records are in IndexedDB, untouched. */
@@ -22,7 +23,8 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean
   }
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode><ErrorBoundary><App /></ErrorBoundary></StrictMode>)
+const page = new URLSearchParams(location.search).has('voicetest') ? <VoiceSelfTest /> : <App />
+createRoot(document.getElementById('root')!).render(<StrictMode><ErrorBoundary>{page}</ErrorBoundary></StrictMode>)
 
 // Works offline after the first visit (see public/sw.js). Not in development, where files change constantly.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {

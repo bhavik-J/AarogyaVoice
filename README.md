@@ -42,7 +42,9 @@ The app opens with a demo patient, **Sharma ji (64, diabetes and high BP)**, who
 6. **History (F4):** say *"Meri last sugar report kab thi?"*. You get the date, the values and the source record. Then on the Timeline tab: search, **Doctor summary**, **Export**, **Delete all**.
 7. **Safety:** say *"seene mein dard ho raha hai"*. Everything stops and a **Call 112** screen appears.
 
-Every spoken reply is also shown as text, and everything can be done by tapping or typing.
+Every spoken reply is also shown as text, and everything can be done by tapping or typing. Each spoken answer is said back ("आपने कहा: do din se") before the next question.
+
+**Voice check on a new device:** open `http://localhost:3000/?voicetest`, tap Start, and answer whether you heard all 6 lines. The page lists the installed voices and how each line played, and prints a report in the server's terminal.
 
 ## How it handles real-world voice problems
 

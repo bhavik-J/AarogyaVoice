@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import * as db from '../core/db'
 import { lev, lowConfidence, norm } from '../core/guards'
 import { ASK, FIELDS, LABEL, OPTIONAL, RETRY, medsFromText, parseField, type Field } from '../core/profile'
-import { canListen, listen, READ_PAUSE_MS, setSpeakerState, speak, speakerState, stopSpeaking } from '../core/speech'
+import { canListen, echo, listen, READ_PAUSE_MS, setSpeakerState, speak, speakerState, stopSpeaking } from '../core/speech'
 import { L, type Lang } from '../core/turn'
 import { MicIcon } from './Panels'
 
@@ -58,7 +58,9 @@ export function Welcome({ lang: chosen, setLang, onReady }: Props) {
         stop.current = null
         setListening(false)
         setHeard(text)
-        await new Promise((r) => setTimeout(r, READ_PAUSE_MS)) // let the user read what was heard
+        // Say back what was heard (unclear hearing gets "please repeat" instead).
+        if (lowConfidence(conf)) await new Promise((r) => setTimeout(r, READ_PAUSE_MS))
+        else await echo(text, S.current.lang)
         if (!alive.current) return
         if (lowConfidence(conf)) return failed(L(S.current.lang, 'Sorry, I did not catch that clearly.', 'माफ़ कीजिए, ठीक से सुनाई नहीं दिया।'))
         answer(text)

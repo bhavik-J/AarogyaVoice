@@ -1,6 +1,6 @@
 // Browser speech: SpeechRecognition (speech → text, with confidence) and speechSynthesis (text → speech).
 import { translit } from './guards'
-import type { Lang } from './turn'
+import { L, type Lang } from './turn'
 
 const SR: any = typeof window !== 'undefined' && ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition)
 export const canListen = !!SR
@@ -158,3 +158,13 @@ export async function speak(text: string, lang: Lang, force = false): Promise<vo
 }
 
 export const stopSpeaking = () => typeof speechSynthesis !== 'undefined' && speechSynthesis.cancel()
+
+/**
+ * Says the person's answer back ("आपने कहा: do din se") so they hear what was understood.
+ * Takes at least READ_PAUSE_MS, so the words also stay on screen in text-only mode.
+ */
+export async function echo(text: string, lang: Lang): Promise<void> {
+  const shown = new Promise((r) => setTimeout(r, READ_PAUSE_MS))
+  await speak(L(lang, `You said: ${text}`, `आपने कहा: ${text}`), lang)
+  await shown
+}
