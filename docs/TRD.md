@@ -77,6 +77,7 @@ Seeded on first run with the demo patient (64, diabetic, 2 medicines, 2 lab repo
 
 ## Platform limits
 - Web Speech recognition works best in Chrome and Edge (Android and desktop). On iOS Safari, typing and tapping cover every flow.
+- Speech output verified with the `/?voicetest` page on Chrome on macOS (12 Dec 2026): all 6 test lines (Hindi, numbers, English, a long summary) were heard in full. On other devices, the same page and the first-run sound check find voice problems, and text-only mode covers them.
 - Chrome's recognition sends audio to Google's speech service, and the privacy wording says so.
 - Spoken reminders work while the app is open; with the tab hidden, a system notification is shown. Reminders while the app is closed need server push (finale).
 - The microphone needs a secure context: `localhost` or HTTPS.

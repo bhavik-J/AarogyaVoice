@@ -44,7 +44,7 @@ The app opens with a demo patient, **Sharma ji (64, diabetes and high BP)**, who
 
 Every spoken reply is also shown as text, and everything can be done by tapping or typing. Each spoken answer is said back ("आपने कहा: do din se") before the next question.
 
-**Voice check on a new device:** open `http://localhost:3000/?voicetest`, tap Start, and answer whether you heard all 6 lines. The page lists the installed voices and how each line played, and prints a report in the server's terminal.
+**Voice check on a new device:** open `http://localhost:3000/?voicetest`, tap Start, and answer whether you heard all 6 lines. The page lists the installed voices and how each line played, and prints a report in the server's terminal. Verified on Chrome on macOS (MacBook Air, 12 Dec 2026): all 6 lines, Hindi and English, heard in full.
 
 ## How it handles real-world voice problems
 
