@@ -100,3 +100,16 @@ Seeded on first run with the demo patient (64, diabetic, 2 medicines, 2 lab repo
 | Crash | React error boundary with a recovery screen | `src/main.tsx` |
 | Regressions in understanding | 135-phrase corpus, ≥ 95% overall and 100% red flags enforced in `npm test` | `src/data/phrases.json`, `src/core/phrases.test.ts` |
 | Abuse of a hosted AI key | 30 AI calls / minute / IP (429 after); CSP, nosniff, no-referrer, Permissions-Policy headers | `server.js` |
+
+## Review fixes (Dec 2026, VoltAgent code-reviewer / security-auditor / accessibility-tester / react-specialist)
+| Area | Fix |
+|---|---|
+| Emergencies | Red-flag text normalised first (मे/me/men/mein, sine/seene, sans/saans…); adds दिल का दौरा, लकवा. Reminders never start over the emergency screen |
+| Speech | `speak()` has a generation counter: newer speech or `stopSpeaking()` ends older speech; "interrupted" is not a voice failure; replaced speech never reopens the mic |
+| Saving | A turn in progress ignores a second tap/"haan" (no double saves); dose logs are not undoable, so "undo" always means the last thing the person saved |
+| Numbers | Spoken amounts (ek hazaar, dhai sau, aath sau pachaas); the dose skips counts ("2 goli", "do baar") and prefers the number before "mg"; severity ignores "das mein se"; ordinals only as a whole reply; "theek hai na" is yes; "khane ke baad" inside a yes isn't a snooze |
+| Server | `X-Forwarded-For` only trusted with `TRUST_PROXY=1`, plus a 300/min server-wide cap; strict path check; CSP `frame-ancestors 'none'; form-action 'none'`; `/api/voicetest` refuses proxied requests; `/api/turn` context whitelisted |
+| Backups | Every record type checked field by field; undo history never imported |
+| Privacy | No Google Fonts; the service worker only caches the app page, built files and the directory |
+| Speed | Directory parsed in slices after a profile opens; medicine search deferred and memoised; timeline memoised |
+| Accessibility | Native modal dialogs with focus; reminder never auto-closes; Upload/Restore keyboard-reachable; `<html lang>` follows the language; focus moves to each first-run step's heading; tabs are buttons with `aria-pressed`; live regions only on the status and reply; persistent toast; visible input borders; reflow at 200% / 320px |

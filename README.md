@@ -79,7 +79,7 @@ Each person also has a **My medicines** list (Medicines tab). Medicines they sav
 
 ## Privacy (accurate wording)
 
-Records are stored **only on this device** (IndexedDB, marked persistent so the browser doesn't clear it): no accounts and no cloud database. **Export** (a full backup including photos and report PDFs), **Restore backup** and **Delete all** are on the Timeline tab, and the app reminds you to back up if the last backup is over 30 days old. Speech is turned into text by the browser's speech service (in Chrome this is Google's). In AI mode, only the sentence you just said is sent to be understood, and the server keeps nothing. Report PDFs are read on the device.
+Records are stored **only on this device** (IndexedDB, marked persistent so the browser doesn't clear it): no accounts and no cloud database. **Export** (a full backup including photos and report PDFs), **Restore backup** and **Delete all** are on the Timeline tab, and the app reminds you to back up if the last backup is over 30 days old. Speech is turned into text by the browser's speech service (in Chrome this is Google's). The app uses the phone's own fonts, so no font service sees your visit. In AI mode, only the sentence you just said (plus which question it answers, and up to 3 medicine names to choose between) is sent to be understood, and the server keeps nothing. Report PDFs are read on the device.
 
 ## Project layout
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { forgetMedicine, learnMedicine, type Data, type Medicine } from '../core/db'
 import { lookup } from '../core/meddir'
 import { MedPicker } from './MedPicker'
@@ -38,6 +38,25 @@ function BlobImage({ blob, alt }: { blob: Blob; alt: string }) {
   return url ? <img src={url} alt={alt} style={{ maxWidth: '100%', maxHeight: 220, borderRadius: 16, display: 'block' }} /> : null
 }
 
+/**
+ * A real modal dialog: keyboard focus moves in (to the element with autoFocus), the page behind can't be used,
+ * Escape calls onClose (no onClose: Escape does nothing, e.g. a reminder must be answered), focus returns on close.
+ */
+export function Modal({ alert, labelledBy, onClose, children }: { alert?: boolean; labelledBy: string; onClose?: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const d = ref.current
+    if (d && !d.open) d.showModal?.()
+    return () => { if (d?.open) d.close() }
+  }, [])
+  return (
+    <dialog ref={ref} className="overlay" role={alert ? 'alertdialog' : undefined} aria-labelledby={labelledBy}
+      onCancel={(e) => { e.preventDefault(); onClose?.() }}>
+      {children}
+    </dialog>
+  )
+}
+
 export function Panels(p: Props) {
   const { tab, setTab, lang } = p
   const tabs: [Tab, string, string][] = [
@@ -45,9 +64,9 @@ export function Panels(p: Props) {
   ]
   return (
     <>
-      <nav className="tabs" role="tablist">
+      <nav className="tabs" aria-label={L(lang, 'Sections', 'हिस्से')}>
         {tabs.map(([id, en, hi]) => (
-          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{L(lang, en, hi)}</button>
+          <button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{L(lang, en, hi)}</button>
         ))}
       </nav>
       {tab === 'symptoms' && <Symptoms {...p} />}
@@ -179,7 +198,7 @@ function Reports({ data, lang, selectedReport, setSelectedReport, onUpload, onSa
         <div className="row">
           <label className="btn primary" style={{ display: 'inline-flex', alignItems: 'center' }}>
             📄 {L(lang, 'Upload PDF', 'PDF अपलोड करें')}
-            <input type="file" accept="application/pdf" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) onUpload(f); e.target.value = '' }} />
+            <input type="file" accept="application/pdf" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) onUpload(f); e.target.value = '' }} />
           </label>
           <button className="btn" onClick={onSample}>{L(lang, 'Try sample report', 'नमूना रिपोर्ट आज़माएँ')}</button>
         </div>
@@ -223,7 +242,8 @@ const ICON: Record<Item['kind'], string> = { symptom: '🤒', medicine: '💊', 
 
 function Timeline({ data, lang, onRefresh, onSummary, onExport, onRestore, onDeleteAll, onLoadDemo, setTab, setSelectedReport }: Props) {
   const [q, setQ] = useState('')
-  const items = timeline(data, lang).filter((i) => `${i.title} ${i.detail}`.toLowerCase().includes(q.toLowerCase()))
+  const all = useMemo(() => timeline(data, lang), [data, lang]) // not rebuilt on every keystroke
+  const items = all.filter((i) => `${i.title} ${i.detail}`.toLowerCase().includes(q.toLowerCase()))
   const open = (i: Item) => {
     if (i.kind === 'report') { setSelectedReport(i.id); setTab('reports') } else setTab(i.kind === 'symptom' ? 'symptoms' : 'medicines')
   }
@@ -234,11 +254,11 @@ function Timeline({ data, lang, onRefresh, onSummary, onExport, onRestore, onDel
         <button className="btn" onClick={onExport}>⬇️ {L(lang, 'Export', 'एक्सपोर्ट')}</button>
         <label className="btn" style={{ display: 'inline-flex', alignItems: 'center' }}>
           ⬆️ {L(lang, 'Restore backup', 'बैकअप वापस लाएँ')}
-          <input type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) onRestore(f); e.target.value = '' }} />
+          <input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) onRestore(f); e.target.value = '' }} />
         </label>
         <button className="btn danger" onClick={onDeleteAll}>🗑 {L(lang, 'Delete all', 'सब मिटाएँ')}</button>
       </div>
-      <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={L(lang, 'Search: sugar, Metformin, dard…', 'खोजें: sugar, Metformin, दर्द…')} style={{ marginTop: 16 }} aria-label="Search records" />
+      <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={L(lang, 'Search: sugar, Metformin, dard…', 'खोजें: sugar, Metformin, दर्द…')} style={{ marginTop: 16 }} aria-label={L(lang, 'Search records', 'रिकॉर्ड खोजें')} />
       {items.map((i) => (
         <button className="item" key={i.id} onClick={() => open(i)} style={{ width: '100%', background: 'none', border: 0, textAlign: 'left', cursor: 'pointer' }}>
           <div className="icon" aria-hidden="true">{ICON[i.kind]}</div>
@@ -278,7 +298,7 @@ export function Summary({ data, lang, onClose, onPrint }: { data: Data; lang: La
   const s = summary(data)
   const p = data.profile
   return (
-    <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="sum">
+    <Modal labelledBy="sum" onClose={onClose}>
       <div className="card" id="summary">
         <h2 id="sum" style={{ marginTop: 0 }}>📋 {L(lang, 'Summary for the doctor', 'डॉक्टर के लिए सारांश')}</h2>
         <p className="muted small">{p?.name}{p?.age ? `, ${p.age}` : ''}{p?.heightCm ? ` · ${p.heightCm} cm` : ''}{p?.weightKg ? ` · ${p.weightKg} kg` : ''}{p?.conditions.length ? ` · ${p.conditions.join(', ')}` : ''} · {fmtDate(Date.now(), lang)}</p>
@@ -309,9 +329,9 @@ export function Summary({ data, lang, onClose, onPrint }: { data: Data; lang: La
         <p className="small muted">{L(lang, 'Made by AarogyaVoice from the patient\'s own records. Not a diagnosis.', 'मरीज़ के अपने रिकॉर्ड से AarogyaVoice ने बनाया। यह निदान नहीं है।')}</p>
         <div className="row no-print">
           <button className="btn primary" onClick={onPrint}>🖨 {L(lang, 'Print / Save PDF', 'प्रिंट / PDF')}</button>
-          <button className="btn" onClick={onClose}>{L(lang, 'Close', 'बंद करें')}</button>
+          <button className="btn" onClick={onClose} autoFocus>{L(lang, 'Close', 'बंद करें')}</button>
         </div>
       </div>
-    </div>
+    </Modal>
   )
 }

@@ -2,7 +2,7 @@
 // Starts without any key: /api/turn then answers 503 and the app uses its built-in voice rules.
 import { createServer } from 'node:http'
 import { readFile, stat } from 'node:fs/promises'
-import { extname, join, normalize, resolve } from 'node:path'
+import { extname, join, normalize, resolve, sep } from 'node:path'
 import { gzipSync } from 'node:zlib'
 
 const PORT = Number(process.env.PORT) || 3000
@@ -45,10 +45,15 @@ function json(res, status, obj) {
 // At most 30 AI calls per minute per address, so a public link can't run up the AI bill.
 const LIMIT = 30
 const calls = new Map()
+const TRUST_PROXY = process.env.TRUST_PROXY === '1'
+const TOTAL_LIMIT = 300
+const total = { n: 0, reset: 0 }
 function allowed(req) {
-  const ip = req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket.remoteAddress || '?'
+  // X-Forwarded-For is only believed behind a proxy we were told about; otherwise anyone could fake a new address.
+  const ip = (TRUST_PROXY && req.headers['x-forwarded-for']?.split(',')[0].trim()) || req.socket.remoteAddress || '?'
   const now = Date.now()
-  if (calls.size > 10000) calls.clear()
+  if (now > total.reset) { total.n = 0; total.reset = now + 60_000; for (const [k, c] of calls) if (now > c.reset) calls.delete(k) }
+  if (++total.n > TOTAL_LIMIT) return false // backstop for the whole server, however many addresses
   const c = calls.get(ip)
   if (!c || now > c.reset) { calls.set(ip, { n: 1, reset: now + 60_000 }); return true }
   return ++c.n <= LIMIT
@@ -61,7 +66,12 @@ async function turn(req, res) {
   try { input = JSON.parse(await readBody(req)) } catch { return json(res, 400, { error: 'bad_request' }) }
   const text = typeof input?.text === 'string' ? input.text.slice(0, 500) : ''
   if (!text.trim()) return json(res, 400, { error: 'empty' })
-  const ctx = { intent: input.ctx?.intent, ask: input.ctx?.ask, options: Array.isArray(input.ctx?.options) ? input.ctx.options.slice(0, 3) : undefined }
+  // Only known values reach the AI prompt.
+  const ctx = {
+    intent: ['symptom', 'medicine'].includes(input.ctx?.intent) ? input.ctx.intent : undefined,
+    ask: ['complaint', 'since', 'severity', 'other', 'meds', 'name', 'dose', 'times'].includes(input.ctx?.ask) ? input.ctx.ask : undefined,
+    options: Array.isArray(input.ctx?.options) ? input.ctx.options.filter((o) => typeof o === 'string' && o.length <= 60).slice(0, 3) : undefined,
+  }
   try {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
@@ -83,7 +93,8 @@ const gzipped = new Map() // compressed once per file while the server runs
 
 /** The voice self-test page (/?voicetest) reports here; printed to this console only, never stored. Local only. */
 async function voiceTest(req, res) {
-  if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)) return json(res, 403, { error: 'local_only' })
+  // Only from this computer directly: a request passed on by a reverse proxy carries X-Forwarded-For.
+  if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress) || req.headers['x-forwarded-for']) return json(res, 403, { error: 'local_only' })
   let report
   try { report = JSON.parse(await readBody(req, 8192)) } catch { return json(res, 400, { error: 'bad_report' }) }
   console.log(`\n===== VOICE TEST REPORT ${new Date().toISOString()} =====\n${JSON.stringify(report, null, 2)}\n===== END =====`)
@@ -94,7 +105,7 @@ async function serveStatic(req, res) {
   let path
   try { path = decodeURIComponent(new URL(req.url, 'http://x').pathname) } catch { return json(res, 400, { error: 'bad_url' }) }
   let file = normalize(join(DIST, path))
-  if (!file.startsWith(DIST)) return json(res, 403, { error: 'forbidden' })
+  if (file !== DIST && !file.startsWith(DIST + sep)) return json(res, 403, { error: 'forbidden' })
   try {
     if ((await stat(file)).isDirectory()) file = join(file, 'index.html')
   } catch {
@@ -118,8 +129,8 @@ async function serveStatic(req, res) {
 }
 
 const SECURITY_HEADERS = {
-  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-    + "font-src 'self' https://fonts.gstatic.com; img-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'",
+  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; "
+    + "connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'Permissions-Policy': 'microphone=(self), camera=(self), geolocation=()',

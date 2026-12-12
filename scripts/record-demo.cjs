@@ -113,7 +113,7 @@ const stub = () => {
 
   // 5 · Lab report
   await cap('5 / 8 · Lab report explainer', 'Upload a PDF report; it is read on the phone', 'Out-of-range values are flagged in orange with text, compared with the last report, and explained aloud. It always ends with "apne doctor se baat karein".')
-  await tap('[role=tab]:has-text("रिपोर्ट")')
+  await tap('nav.tabs button:has-text("रिपोर्ट")')
   await wait(1200)
   await tap('button:has-text("नमूना रिपोर्ट")')
   await see('tr.out:has-text("8.1")')
@@ -131,7 +131,7 @@ const stub = () => {
   await app().waitForFunction(() => document.querySelector('.transcript .bot')?.textContent?.includes('2026'))
   await app().evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }))
   await wait(5000)
-  await tap('[role=tab]:has-text("टाइमलाइन")')
+  await tap('nav.tabs button:has-text("टाइमलाइन")')
   await tap('button:has-text("डॉक्टर सारांश") >> nth=-1')
   await see('#summary')
   await wait(3000)

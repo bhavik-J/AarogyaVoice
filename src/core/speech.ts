@@ -92,6 +92,8 @@ export const lastVoice = { name: '', fallback: false, log: [] as string[] }
 const alive: SpeechSynthesisUtterance[] = [] // Chrome drops events of utterances that get garbage-collected
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
 let chosenVoiceFails = false // once the chosen voice fails, go straight to the default voice for this session
+let generation = 0 // bumped by every speak() and stopSpeaking(): older speech stops as soon as it notices
+const interrupted = (why: string) => /interrupted|canceled/.test(why) // we cancelled it ourselves; the voice is fine
 
 /** Speaks one sentence. Resolves to '' if it played, or the reason it didn't. */
 function sayOnce(text: string, lang: string, voice?: SpeechSynthesisVoice): Promise<string> {
@@ -124,22 +126,30 @@ export function setSpeakerState(v: 'ok' | 'off') {
   try { localStorage.setItem('av-speaker', v) } catch { /* private mode: asked again next time */ }
 }
 
-/** `force` speaks even in text-only mode (the speaker test itself). */
-export async function speak(text: string, lang: Lang, force = false): Promise<void> {
-  if (!text || typeof speechSynthesis === 'undefined') return
-  if (!force && speakerState() === 'off') return // text-only mode: replies are shown, not spoken
+/**
+ * `force` speaks even in text-only mode (the speaker test itself).
+ * Resolves true when done, false if newer speech or stopSpeaking() replaced it (then the caller must not go on, e.g. open the mic).
+ */
+export async function speak(text: string, lang: Lang, force = false): Promise<boolean> {
+  if (!text || typeof speechSynthesis === 'undefined') return true
+  if (!force && speakerState() === 'off') return true // text-only mode: replies are shown, not spoken
+  const my = ++generation
   const voices = await loadVoices()
+  if (my !== generation) return false
   if (speechSynthesis.speaking || speechSynthesis.pending || speechSynthesis.paused) {
     speechSynthesis.cancel() // also clears a queue stuck behind a voice that never played
     await pause(250) // speaking right after cancel() gets dropped by Chrome
+    if (my !== generation) return false
   }
   const clean = text.replace(/[/|]/g, ' ')
   const p = prepareSpeech(clean, lang, voices)
   const english = prepareSpeech('x', 'en', voices).voice // installed English voice for the backup
   lastVoice.log = [`${voices.length} voices; hi: ${voices.filter((v) => v.lang.startsWith('hi')).map((v) => `${v.name}${v.localService ? '' : ' (online, skipped)'}`).join(', ') || 'none'}`]
   for (const chunk of p.text.split(/(?<=[।.?!])\s+/).filter((c) => c.trim())) {
+    if (my !== generation) return false
     if (p.voice && !chosenVoiceFails) {
       const why = await sayOnce(chunk, p.lang, p.voice)
+      if (my !== generation || interrupted(why)) return false
       lastVoice.name = p.voice.name
       lastVoice.fallback = false
       if (!why) continue
@@ -147,17 +157,23 @@ export async function speak(text: string, lang: Lang, force = false): Promise<vo
       chosenVoiceFails = true
       speechSynthesis.cancel()
       await pause(250)
+      if (my !== generation) return false
     }
     // Backup: the browser's default voice, with Hindi written in Latin letters so an English voice can read all of it.
     const latin = /[\u0900-\u097F]/.test(chunk) ? translit(chunk) : chunk
     const why = await sayOnce(latin, english?.lang ?? 'en-IN', english)
+    if (my !== generation || interrupted(why)) return false
     lastVoice.name = english?.name ?? 'browser default'
     lastVoice.fallback = true
     if (why) lastVoice.log.push(`default: ${why}`)
   }
+  return true
 }
 
-export const stopSpeaking = () => typeof speechSynthesis !== 'undefined' && speechSynthesis.cancel()
+export function stopSpeaking() {
+  generation++
+  if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel()
+}
 
 /**
  * Says the person's answer back ("आपने कहा: do din se") so they hear what was understood.

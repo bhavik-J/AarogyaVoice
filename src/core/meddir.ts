@@ -25,12 +25,10 @@ export function medKey(s: string): string {
     .replace(/(.{4,})e$/, '$1')
 }
 
-/** Parses public/medicines.tsv (see scripts/build-medicine-directory.py) into entries, generics first. */
-function parseDirectory(text: string): Med[] {
-  const generics: string[] = []
-  const list: Med[] = []
+/** Reads lines of public/medicines.tsv (see scripts/build-medicine-directory.py) into `list`. Generic lines come first in the file. */
+function parseLines(lines: string[], generics: string[], list: Med[]) {
   const nums = (s?: string) => (s ? s.split(',').map(Number).filter((n) => n > 0) : [])
-  for (const line of text.split('\n')) {
+  for (const line of lines) {
     if (!line || line[0] === '#') continue
     if (line[0] === '=') {
       const [name, mg] = line.slice(1).split('\t')
@@ -41,8 +39,15 @@ function parseDirectory(text: string): Med[] {
     const [name, ids, mg] = line.split('\t')
     list.push({ name, generic: ids ? ids.split(',').map((i) => generics[Number(i)]).filter(Boolean).join(' + ') : '', mg: nums(mg) })
   }
-  // Generics and the short list first: on equal scores, they win over obscure brands.
-  return [...list.filter((m) => !m.generic), ...list.filter((m) => m.generic)]
+}
+
+// Generics and the short list first: on equal scores, they win over obscure brands.
+const genericsFirst = (list: Med[]) => [...list.filter((m) => !m.generic), ...list.filter((m) => m.generic)]
+
+function parseDirectory(text: string): Med[] {
+  const list: Med[] = []
+  parseLines(text.split('\n'), [], list)
+  return genericsFirst(list)
 }
 
 /** Switches matching to the new entries in one step, so a half-built directory is never used. */
@@ -61,9 +66,18 @@ export function loadDirectory(text: string): number {
   return switchDirectory(list, list.map((e) => medKey(e.name)))
 }
 
-/** Same as loadDirectory, but builds the keys in slices so the page never freezes (~0.7 s of work in one go). */
+const breathe = () => new Promise((r) => setTimeout(r))
+
+/** Same as loadDirectory, but reads and builds keys in slices so the page never freezes (~0.7 s of work in one go). */
 async function loadDirectoryGently(text: string): Promise<number> {
-  const list = parseDirectory(text)
+  const lines = text.split('\n')
+  const generics: string[] = []
+  const raw: Med[] = []
+  for (let i = 0; i < lines.length; i += 20000) {
+    parseLines(lines.slice(i, i + 20000), generics, raw)
+    await breathe()
+  }
+  const list = genericsFirst(raw)
   const listKeys: string[] = []
   for (let i = 0; i < list.length; i += 20000) {
     for (const e of list.slice(i, i + 20000)) listKeys.push(medKey(e.name))

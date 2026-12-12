@@ -19,7 +19,7 @@ Classic neumorphism has very low contrast, which fails older users. Our rule: **
 Dark mode follows `prefers-color-scheme`.
 
 ## Type
-Noto Sans + Noto Sans Devanagari. Base size 18px, line height 1.5, headings 24px. Hindi replies are in Devanagari; medicine and test names stay in English.
+System fonts (no font download, so nothing about visitors reaches a font server): system-ui / San Francisco, Roboto, Noto Sans and Noto Sans Devanagari, Kohinoor Devanagari. Base size 18px, line height 1.5, headings 24px. Hindi replies are in Devanagari; medicine and test names stay in English.
 
 ## Components
 - **Mic:** a 120px raised circle. While listening it turns pressed, with a brown pulsing ring (no pulse with `prefers-reduced-motion`).
@@ -36,4 +36,7 @@ Noto Sans + Noto Sans Devanagari. Base size 18px, line height 1.5, headings 24px
 - Every voice action has a tap or typing alternative.
 - Tap targets are at least 56px (48px for chips).
 - Visible focus ring (3px brown).
-- Layout is mobile-first at 360px, one column, no horizontal page scroll (wide tables scroll inside their card).
+- Layout is mobile-first at 360px, one column, no horizontal page scroll (wide tables scroll inside their card); verified at 200% text on a 320px screen.
+- Pop-ups (emergency, reminder, doctor summary) are native modal dialogs: focus moves in, Escape closes (except the reminder, which must be answered), focus returns.
+- The reminder never closes by itself: silence only stops the mic; it asks again after 15 minutes and marks "missed" only after two unanswered asks.
+- `<html lang>` follows the chosen language; each first-run step moves focus to its heading; text boxes have a visible border.

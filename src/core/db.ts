@@ -159,6 +159,24 @@ export async function exportAll(): Promise<string> {
 }
 
 /** Checks a backup file before anything is written. Throws a plain message if it isn't a valid AarogyaVoice backup. */
+const str = (v: unknown) => typeof v === 'string'
+const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v)
+const opt = (check: (v: unknown) => boolean) => (v: unknown) => v === undefined || v === null || check(v)
+const strings = (v: unknown) => Array.isArray(v) && v.every(str)
+const SLOTS = ['morning', 'afternoon', 'evening', 'night']
+
+/** What each kind of record must look like, so a bad file can't break the screens that show it. */
+const SHAPES: Partial<Record<Store, Record<string, (v: unknown) => boolean>>> = {
+  profile: { name: str, age: num, conditions: strings, heightCm: opt(num), weightKg: opt(num), medicationsText: opt(str), lastBackupAt: opt(num) },
+  symptoms: { createdAt: num, complaint: str, since: str, severity: num, other: str, meds: str },
+  medicines: { createdAt: num, name: str, dose: num, times: (v) => Array.isArray(v) && v.every((t) => SLOTS.includes(t)), food: opt((v) => v === 'after' || v === 'before') },
+  doseLogs: { createdAt: num, medId: str, date: str, slot: (v) => SLOTS.includes(v as string), status: (v) => v === 'taken' || v === 'missed' },
+  labReports: { createdAt: num, title: str, fileName: opt(str) },
+  labValues: { createdAt: num, reportId: str, name: str, value: num, unit: str, lo: opt(num), hi: opt(num) },
+  vocab: { createdAt: num, name: str, aliases: strings, generic: opt(str) },
+}
+
+/** Checks a backup file before anything is written. Throws a plain message if it isn't a valid AarogyaVoice backup. */
 export function parseBackup(text: string): Record<Store, any[]> {
   if (text.length > 60_000_000) throw new Error('too large')
   let j: any
@@ -166,10 +184,12 @@ export function parseBackup(text: string): Record<Store, any[]> {
   if (!j || j.app !== 'AarogyaVoice') throw new Error('not a backup file')
   const out = {} as Record<Store, any[]>
   for (const s of STORES) {
+    if (s === 'events') { out[s] = []; continue } // undo history is never imported: it could rewrite records on the next "undo"
     const rows = j[s] ?? []
     if (!Array.isArray(rows)) throw new Error(`bad ${s}`)
     out[s] = rows.map((r: any) => {
       if (!r || typeof r !== 'object' || typeof r.id !== 'string') throw new Error(`bad ${s}`)
+      for (const [field, ok] of Object.entries(SHAPES[s] ?? {})) if (!ok(r[field])) throw new Error(`bad ${s}.${field}`)
       const copy = { ...r }
       for (const f of BLOB_FIELDS) {
         const v = copy[f]

@@ -1,6 +1,6 @@
 // Built-in understanding for Hindi / English / Hinglish. Used when no AI key is set or the AI is down.
 // Returns the same shape the AI returns, so the rest of the app doesn't care which one answered.
-import { firstNumber, isRedFlag, norm } from './guards'
+import { firstNumber, isRedFlag, norm, numbersIn } from './guards'
 import { findMedicine, matchMedicine, medKey } from './meddir'
 
 export type Intent = 'symptom' | 'medicine' | 'report' | 'history' | 'undo' | 'confirm' | 'deny' | 'unclear'
@@ -20,7 +20,7 @@ export interface Ctx {
 }
 
 const CONFIRM = ['haan', 'han', 'ha', 'haa', 'haanji', 'hanji', 'ji', 'yes', 'yeah', 'yep', 'sahi', 'theek', 'thik', 'thek', 'ok', 'okay', 'correct', 'right', 'le li', 'le liya', 'li', 'save']
-const DENY = ['nahi', 'nahin', 'nai', 'na', 'no', 'nope', 'galat', 'wrong', 'mat', 'cancel', 'rehne do', 'rahane do', 'chhodo', 'stop']
+const DENY = ['nahi', 'nahin', 'nai', 'no', 'nope', 'galat', 'wrong', 'mat', 'cancel', 'rehne do', 'rahane do', 'chhodo', 'stop']
 const CANCEL = ['cancel', 'rehne do', 'rahane do', 'chhodo', 'stop', 'band karo']
 const UNDO = ['undo', 'galat hai', 'galat', 'wapas', 'vapas', 'hatao', 'mita do', 'delete last']
 const HISTORY = ['kab', 'when', 'last', 'pichli', 'pichhli', 'pichhali', 'pichla', 'history', 'summary', 'saransh', 'itihas', 'what was', 'kya tha', 'kya thi', 'kaun', 'kaunsi', 'konsi', 'which', 'kya kya', 'list', 'batao kaun', 'kitni', 'kitne', 'how many']
@@ -53,6 +53,9 @@ const ORDINALS = [
   ['chauthi', 'chautha', 'fourth', '4', 'char'],
   ['panchvi', 'paanchvi', 'panchva', 'fifth', '5', 'panch'],
 ]
+
+const COUNT_WORDS = new Set(['goli', 'golian', 'goliyan', 'tablet', 'tablets', 'capsule', 'capsules', 'baar', 'bar', 'times', 'time',
+  'chammach', 'spoon', 'drop', 'drops', 'boond'])
 
 const has = (t: string, words: string[]) => words.some((w) => ` ${t} `.includes(` ${w} `))
 
@@ -89,7 +92,9 @@ export function extractMedicine(text: string, myMeds: string[]) {
     if (!options && w.length >= 4 && m.options.length) { options = m.options.map((o) => o.name); heard = w }
   }
   if (!slots.name && options) { slots.nameOptions = options; slots.heardName = heard }
-  const dose = firstNumber(text)
+  // The dose is the number next to "mg", else the first number that isn't a count ("2 goli", "do baar").
+  const nums = numbersIn(text).filter((n) => !COUNT_WORDS.has(n.next))
+  const dose = (nums.find((n) => n.next === 'mg') ?? nums[0])?.value
   if (dose !== undefined) slots.dose = dose
   const times = extractTimes(t)
   if (times.length) slots.times = times
@@ -104,7 +109,8 @@ function answerSlot(slot: string, text: string, t: string, ctx: Ctx): Record<str
   const none = has(t, ['nahi', 'nahin', 'no', 'none', 'nothing', 'kuch nahi', 'koi nahi']) && t.split(' ').length <= 4
   switch (slot) {
     case 'severity': {
-      const n = firstNumber(text)
+      // "das mein se saat" / "7 out of 10": the scale is not the answer.
+      const n = firstNumber(t.replace(/\b(das|10|ten) (mein|men|me) se\b|\bout of (10|ten)\b|\b(10|das) mein\b/g, ' '))
       return n !== undefined && n >= 1 && n <= 10 ? { severity: Math.round(n) } : {}
     }
     case 'other':
@@ -121,8 +127,10 @@ function answerSlot(slot: string, text: string, t: string, ctx: Ctx): Record<str
     }
     case 'dose': {
       // Choosing from the usual strengths: "pehli" / "500".
-      const nth = ORDINALS.findIndex((words) => has(t, words))
-      if (ctx.options?.length && nth >= 0 && ctx.options[nth] && !/\d{2,}/.test(t)) return { dose: Number(ctx.options[nth]) }
+      // An ordinal only when that is the whole reply ("pehli", "do wali"); "ek hazaar" / "do sau" are amounts.
+      const bare = t.replace(/\b(wali|wala|vali|vala|number)\b/g, '').trim()
+      const nth = ORDINALS.findIndex((words) => words.includes(bare))
+      if (ctx.options?.length && nth >= 0 && ctx.options[nth]) return { dose: Number(ctx.options[nth]) }
       const n = firstNumber(text)
       return n !== undefined ? { dose: n } : {}
     }
@@ -138,7 +146,7 @@ export function parseRules(text: string, ctx: Ctx): Parsed {
   const base = { language: detectLang(text), red_flag: isRedFlag(text), slots: {} as Record<string, any> }
 
   if (ctx.confirming) {
-    if (has(t, DENY)) return { ...base, intent: 'deny' }
+    if (has(t, DENY) || t === 'na') return { ...base, intent: 'deny' }
     if (has(t, CONFIRM)) return { ...base, intent: 'confirm' }
     return { ...base, intent: 'unclear' }
   }

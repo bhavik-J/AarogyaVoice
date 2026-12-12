@@ -1,6 +1,6 @@
 // Offline support: once opened, the app and the medicine directory keep working without a network.
 // Bump CACHE when public/medicines.tsv is rebuilt, so phones fetch the new directory.
-const CACHE = 'aarogyavoice-v1'
+const CACHE = 'aarogyavoice-v2'
 
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
@@ -27,6 +27,7 @@ self.addEventListener('fetch', (e) => {
   const fixed = url.pathname.startsWith('/assets/') || url.pathname.startsWith('/demo/') || url.pathname === '/medicines.tsv'
   e.respondWith(fixed
     ? caches.match(e.request).then((hit) => hit || fetch(e.request).then((res) => store(e.request, res)))
-    : fetch(e.request).then((res) => store(e.request, res))
+    // Only the app page itself is refreshed in the cache; other pages are not stored (the cache stays small).
+    : fetch(e.request).then((res) => (url.pathname === '/' ? store(e.request, res) : res))
       .catch(() => caches.match(e.request).then((hit) => hit || caches.match('/'))))
 })

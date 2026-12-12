@@ -32,6 +32,11 @@ export function Welcome({ lang: chosen, setLang, onReady }: Props) {
   S.current = { stage, field, answers, lang, profiles }
 
   useEffect(() => { db.listProfiles().then(setProfiles) }, [])
+  // Each new step puts focus on its heading, so keyboard and screen-reader users aren't left on a removed button.
+  useEffect(() => {
+    const h = document.querySelector<HTMLElement>('main h2')
+    if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }) }
+  }, [stage, field])
   const alive = useRef(true)
   useEffect(() => () => { alive.current = false; stop.current?.(); stopSpeaking() }, [])
 
@@ -206,7 +211,7 @@ export function Welcome({ lang: chosen, setLang, onReady }: Props) {
     </button>
   )
   const transcript = (msg || heard) && (
-    <div className="well transcript" aria-live="polite">
+    <div className="well transcript">
       {heard && <div className="you" style={{ color: 'var(--text)', fontWeight: 700 }}>🗣 {heard}</div>}
       <div className="bot">{msg}</div>
     </div>
@@ -221,6 +226,7 @@ export function Welcome({ lang: chosen, setLang, onReady }: Props) {
 
   return (
     <main className="app">
+      <p className="sr-only" aria-live="polite">{msg}</p>
       <header className="brand" style={{ textAlign: 'center', marginTop: 16 }}>
         <h1>AarogyaVoice</h1>
         <p>{L(lang, 'One conversation. Your entire healthcare journey.', 'एक बातचीत। आपकी पूरी सेहत का सफ़र।')}</p>
@@ -231,8 +237,8 @@ export function Welcome({ lang: chosen, setLang, onReady }: Props) {
           <h2>🙏 नमस्ते! Namaste!</h2>
           <p>Hindi ya English? · हिंदी या English?</p>
           <div className="row" style={{ justifyContent: 'center' }}>
-            <button className="btn primary" onClick={() => chooseLang('hi')}>हिंदी</button>
-            <button className="btn primary" onClick={() => chooseLang('en')}>English</button>
+            <button className="btn primary" lang="hi" onClick={() => chooseLang('hi')}>हिंदी</button>
+            <button className="btn primary" lang="en" onClick={() => chooseLang('en')}>English</button>
             {canListen && <button className="btn" onClick={() => ask('नमस्ते! Hindi ya English?')}><MicIcon small /> बोलिए</button>}
           </div>
           {transcript}

@@ -270,7 +270,11 @@ describe('robustness', () => {
     expect(() => parseBackup('not json')).toThrow()
     expect(() => parseBackup(JSON.stringify({ app: 'Other' }))).toThrow()
     expect(() => parseBackup(JSON.stringify({ app: 'AarogyaVoice', symptoms: [{ no: 'id' }] }))).toThrow()
-    const ok = parseBackup(JSON.stringify({ app: 'AarogyaVoice', medicines: [{ id: 'm1', name: 'Metformin', extra: 1 }], symptoms: [{ id: 's1', medsPhoto: { dataUrl: 'data:image/png;base64,iVBORw0KGgo=' } }] }))
+    expect(() => parseBackup(JSON.stringify({ app: 'AarogyaVoice', medicines: [{ id: 'x' }] }))).toThrow() // would crash the Medicines tab
+    expect(() => parseBackup(JSON.stringify({ app: 'AarogyaVoice', profile: [{ id: 'me', name: 'A', age: 60, conditions: 'x' }] }))).toThrow()
+    const symptom = { id: 's1', createdAt: 1, complaint: 'dard', since: 'kal', severity: 5, other: 'None', meds: 'None', medsPhoto: { dataUrl: 'data:image/png;base64,iVBORw0KGgo=' } }
+    const ok = parseBackup(JSON.stringify({ app: 'AarogyaVoice', medicines: [{ id: 'm1', createdAt: 1, name: 'Metformin', dose: 500, times: ['morning'], extra: 1 }], symptoms: [symptom], events: [{ id: 'e1', restore: [] }] }))
+    expect(ok.events).toEqual([])
     expect(ok.medicines[0].name).toBe('Metformin')
     expect(ok.symptoms[0].medsPhoto).toBeInstanceOf(Blob)
     expect(ok.labReports).toEqual([])

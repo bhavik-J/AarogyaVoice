@@ -1251,7 +1251,7 @@
   "expect": {
    "intent": "symptom",
    "slots": {
-    "severity": 10
+    "severity": 8
    }
   }
  },

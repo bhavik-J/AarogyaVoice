@@ -34,7 +34,8 @@ const has = (t: string, w: string[]) => w.some((x) => ` ${t} `.includes(` ${x} `
 /** "Haan" → taken, "baad mein" → snooze. Anything else is unclear and gets asked again. */
 export function reminderReply(text: string): 'taken' | 'snooze' | 'unclear' {
   const t = norm(text)
-  if (has(t, ['baad', 'bad', 'bad men', 'later', 'thodi der', 'abhi nahi', 'abhi nahin', 'not yet', 'snooze', 'nahi', 'nahin', 'no'])) return 'snooze'
+  // "baad mein" (later) snoozes; "khane ke baad" (after food) inside a yes does not.
+  if (has(t, ['baad mein', 'baad men', 'bad men', 'bad mein', 'baad me', 'bad me', 'later', 'thodi der', 'abhi nahi', 'abhi nahin', 'not yet', 'snooze', 'nahi', 'nahin', 'no'])) return 'snooze'
   if (has(t, ['haan', 'han', 'ha', 'haa', 'ji', 'yes', 'le li', 'li', 'le liya', 'kha li', 'taken', 'done', 'ok', 'okay'])) return 'taken'
   return 'unclear'
 }

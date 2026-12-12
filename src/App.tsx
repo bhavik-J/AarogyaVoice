@@ -8,7 +8,7 @@ import { explain, parseRows, pdfLines } from './core/reports'
 import { canListen, echo, listen, READ_PAUSE_MS, setSpeakerState, speak, speakerState, stopSpeaking } from './core/speech'
 import { foodText, L, SAY, step, type Action, type Flow, type Lang, type Mode } from './core/turn'
 import { answer, reportsNewestFirst, valuesOf } from './core/vault'
-import { MicIcon, Panels, Summary, type Tab } from './ui/Panels'
+import { MicIcon, Modal, Panels, Summary, type Tab } from './ui/Panels'
 import { Welcome } from './ui/Welcome'
 import { MedPicker } from './ui/MedPicker'
 import { fetchDirectory, lookup, setLearned, type Med } from './core/meddir'
@@ -37,26 +37,38 @@ export default function App() {
 
   const lang: Lang = chosenLang ?? 'hi'
   // Speech callbacks fire later; they read the latest state from here instead of a stale closure.
-  const S = useRef({ data, flow, reminder, lang, ai, profileId })
-  S.current = { data, flow, reminder, lang, ai, profileId }
+  const S = useRef({ data, flow, reminder, lang, ai, profileId, redFlag })
+  S.current = { data, flow, reminder, lang, ai, profileId, redFlag }
   const remState = useRef<ReminderState>({})
   const fails = useRef(0)
   const silences = useRef(0)
   const voice = useRef(false)
   const stopListening = useRef<(() => void) | null>(null)
   const typedRef = useRef<HTMLInputElement>(null)
+  const busy = useRef(false) // a turn is being understood/saved: ignore a second tap and hold reminders
+  /** Stops the microphone and forgets it, so the next tap starts listening again. */
+  const stopMic = () => { stopListening.current?.(); stopListening.current = null }
 
   const refresh = async () => { const d = await db.loadAll(); setLearned(d.vocab); setData(d); return d }
   const [dirSize, setDirSize] = useState(0)
-  useEffect(() => { checkAI().then(setAi); fetchDirectory().then(setDirSize) }, [])
-  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 10_000); return () => clearTimeout(t) }, [toast])
+  useEffect(() => { checkAI().then(setAi) }, [])
+  useEffect(() => { document.documentElement.lang = lang }, [lang]) // screen readers pronounce the chosen language
+  // Anything that fails outside a screen (a save, a refresh) shows a calm message instead of silently stopping.
+  useEffect(() => {
+    const onFail = (e: PromiseRejectionEvent) => {
+      console.error(e.reason)
+      setToast(L(S.current.lang, 'Something went wrong. Please try again; your records are safe.', 'कुछ गड़बड़ हुई। दोबारा कोशिश कीजिए; आपके रिकॉर्ड सुरक्षित हैं।'))
+    }
+    window.addEventListener('unhandledrejection', onFail)
+    return () => window.removeEventListener('unhandledrejection', onFail)
+  }, [])
 
   const restMode = (): Mode => { const f = S.current.flow; return f ? (f.confirming ? 'CONFIRMING' : 'CLARIFYING') : 'IDLE' }
 
   async function say(text: string, then?: 'listen') {
     setBot(text)
-    await speak(text, S.current.lang)
-    if (then === 'listen' && voice.current) startListening()
+    const finished = await speak(text, S.current.lang)
+    if (then === 'listen' && voice.current && finished) startListening()
   }
 
   function startListening() {
@@ -67,7 +79,7 @@ export default function App() {
       return
     }
     stopSpeaking()
-    stopListening.current?.()
+    stopMic()
     voice.current = true
     setMode('LISTENING')
     setInterim('')
@@ -134,7 +146,12 @@ export default function App() {
 
   async function handleText(text: string) {
     const { flow, data, reminder, lang, ai } = S.current
-    if (!data || !text.trim()) return
+    if (!data || !text.trim() || busy.current) return
+    busy.current = true
+    try { await handleTurn(text, flow, data, reminder, lang, ai) } finally { busy.current = false }
+  }
+
+  async function handleTurn(text: string, flow: Flow | null, data: db.Data, reminder: Due | null, lang: Lang, ai: boolean) {
     setYou(text)
     setUnsure(null)
     if (isRedFlag(text)) return showRedFlag()
@@ -152,17 +169,20 @@ export default function App() {
       }
       setFlow(null)
       setMode('SAVED')
+      busy.current = false
       return say(s.say)
     }
     setFlow(s.flow)
+    S.current.flow = s.flow // a tap arriving before React re-renders must see the new step
     setMode(s.mode)
     if (s.mode === 'RED_FLAG') return showRedFlag()
     if (s.action) await act(s.action)
+    busy.current = false
     if (s.say) await say(s.say, s.mode === 'CLARIFYING' || s.mode === 'CONFIRMING' ? 'listen' : undefined)
   }
 
   function showRedFlag() {
-    stopListening.current?.()
+    stopMic()
     voice.current = false
     setFlow(null)
     setReminder(null)
@@ -274,7 +294,8 @@ export default function App() {
 
   async function logDose(due: Due, status: 'taken' | 'missed'): Promise<boolean> {
     try {
-      await db.saveUndoable('doseLogs', [{ id: db.uid(), createdAt: Date.now(), medId: due.med.id, date: due.date, slot: due.slot, status }])
+      // Not undoable: "undo" must keep meaning the last thing the person saved, not a reminder answer.
+      await db.put('doseLogs', { id: db.uid(), createdAt: Date.now(), medId: due.med.id, date: due.date, slot: due.slot, status })
     } catch (e) {
       console.error('dose log failed', e)
       setToast(L(S.current.lang, "Couldn't note this dose. Please tap it again.", 'यह खुराक नोट नहीं हो पाई। दोबारा दबाइए।'))
@@ -306,15 +327,16 @@ export default function App() {
       if (!(await logDose(due, 'missed'))) return
       return say(L(lang, `No answer, so I marked ${due.med.name} as missed.`, `जवाब नहीं मिला, इसलिए ${due.med.name} छूटी हुई लिख दी।`))
     }
+    // Silence never closes the reminder: the buttons stay for a slow tap, and it asks again in 15 minutes.
     remState.current[due.key].snoozeUntil = Date.now() + SNOOZE_MS
-    setReminder(null)
-    setBot(L(lang, "No answer. I'll ask again in 15 minutes.", 'जवाब नहीं मिला। 15 मिनट बाद फिर पूछूँगी।'))
+    setBot(L(lang, "No answer. Tap a button, or I'll ask again in 15 minutes.", 'जवाब नहीं मिला। बटन दबाइए, या 15 मिनट बाद फिर पूछूँगी।'))
+    setTimeout(() => { if (S.current.reminder?.key === due.key) startReminder(due) }, SNOOZE_MS)
   }
 
   useEffect(() => {
     const id = setInterval(() => {
       const { data, reminder, flow, profileId } = S.current
-      if (!profileId || !data || reminder || flow || stopListening.current) return
+      if (!profileId || !data || reminder || flow || stopListening.current || busy.current || S.current.redFlag) return
       const due = dueNow(data.medicines, data.doseLogs, new Date(), remState.current)[0]
       if (due) startReminder(due)
     }, 30_000)
@@ -337,7 +359,7 @@ export default function App() {
   }
 
   function cancelFlow() {
-    stopListening.current?.()
+    stopMic()
     setFlow(null)
     setMode('IDLE')
     say(SAY.cancelled(lang))
@@ -350,6 +372,7 @@ export default function App() {
   }
 
   async function openProfile(id: string, isNew: boolean) {
+    fetchDirectory().then(setDirSize) // loads once, after the welcome voice setup
     db.useProfile(id)
     db.keepStorage()
     const d = await refresh()
@@ -368,8 +391,7 @@ export default function App() {
   }
 
   function switchUser() {
-    stopListening.current?.()
-    stopListening.current = null
+    stopMic()
     stopSpeaking()
     setReminder(null); setFlow(null); setMode('IDLE'); setBot(''); setYou(''); setToast(null)
     setProfileId(null)
@@ -379,8 +401,7 @@ export default function App() {
   function pickMedicine(m: Med) {
     const f = S.current.flow
     if (!f) return
-    stopListening.current?.()
-    stopListening.current = null
+    stopMic()
     voice.current = false
     const s = step(f, { intent: f.intent, language: 'hi', red_flag: false, slots: { name: m.name } }, lang, S.current.data?.medicines.map((x) => x.name))
     setFlow(s.flow)
@@ -392,8 +413,7 @@ export default function App() {
   function chooseDose(dose: number) {
     const f = S.current.flow
     if (!f) return
-    stopListening.current?.()
-    stopListening.current = null
+    stopMic()
     voice.current = false
     const s = step(f, { intent: f.intent, language: 'hi', red_flag: false, slots: { dose } }, lang, S.current.data?.medicines.map((x) => x.name))
     setFlow(s.flow)
@@ -415,7 +435,7 @@ export default function App() {
     const url = URL.createObjectURL(new Blob([await db.exportAll()], { type: 'application/json' }))
     const a = Object.assign(document.createElement('a'), { href: url, download: `aarogyavoice-${new Date().toLocaleDateString('en-CA')}.json` })
     a.click()
-    URL.revokeObjectURL(url)
+    setTimeout(() => URL.revokeObjectURL(url), 10_000) // revoking at once can cancel the download on some phones
     await refresh() // the profile now remembers when the last backup was made
   }
 
@@ -463,8 +483,8 @@ export default function App() {
           <span className={`badge ${ai ? 'on' : ''}`} title={ai ? '' : 'Set ANTHROPIC_API_KEY to enable AI understanding'}>
             {ai ? L(lang, 'AI on', 'AI चालू') : L(lang, 'AI key not set: basic voice mode', 'AI key नहीं: बेसिक वॉइस मोड')}
           </span>
-          <button className="btn" onClick={switchUser} aria-label={L(lang, 'Switch user', 'यूज़र बदलें')}>👤 {data.profile?.name || L(lang, 'Profile', 'प्रोफ़ाइल')} · {L(lang, 'Switch', 'बदलें')}</button>
-          <button className="btn" onClick={() => setLang(lang === 'en' ? 'hi' : 'en')} aria-label="Switch language">
+          <button className="btn" onClick={switchUser}>👤 {data.profile?.name || L(lang, 'Profile', 'प्रोफ़ाइल')} · {L(lang, 'Switch', 'बदलें')}</button>
+          <button className="btn" onClick={() => setLang(lang === 'en' ? 'hi' : 'en')} lang={lang === 'en' ? 'hi' : 'en'}>
             {lang === 'en' ? 'हिंदी' : 'English'}
           </button>
         </div>
@@ -477,16 +497,16 @@ export default function App() {
           <div><button className="btn primary" style={{ marginTop: 10 }} onClick={() => { setSpeakerState('ok'); refresh() }}>🔊 {L(lang, 'Turn voice on', 'आवाज़ चालू करें')}</button></div>
         </div>
       )}
-      <section className="voice" aria-live="polite">
+      <section className="voice">
         <button className={`mic ${mode === 'LISTENING' ? 'live' : ''}`} onClick={() => (stopListening.current ? (stopListening.current(), stopListening.current = null, setMode(restMode())) : startListening())}
           aria-label={mode === 'LISTENING' ? L(lang, 'Stop listening', 'सुनना बंद करें') : L(lang, 'Start speaking', 'बोलना शुरू करें')}>
           <MicIcon />
         </button>
-        <div className="status">{statusText[mode]}</div>
+        <div className="status" role="status">{statusText[mode]}</div>
 
         <div className="well transcript">
           {(interim || you) && <div className="you" style={readBackPause ? { color: 'var(--text)', fontWeight: 700, fontSize: '1.15rem' } : undefined}>🗣 {interim || you}</div>}
-          <div className="bot">{bot || L(lang, 'Try: "Pet mein dard hai", "Metformin 500 add karo, subah aur raat khane ke baad", "Meri last sugar report kab thi?"',
+          <div className="bot" aria-live="polite">{bot || L(lang, 'Try: "Pet mein dard hai", "Metformin 500 add karo, subah aur raat khane ke baad", "Meri last sugar report kab thi?"',
             'बोलकर देखिए: "पेट में दर्द है", "Metformin 500 add करो, सुबह और रात खाने के बाद", "मेरी last sugar report कब थी?"')}</div>
         </div>
 
@@ -499,7 +519,7 @@ export default function App() {
         )}
 
         {mode === 'CONFIRMING' && (
-          <div className="row" role="group" aria-label="Confirm">
+          <div className="row" role="group" aria-label={L(lang, 'Confirm', 'पक्का करें')}>
             <button className="btn primary" onClick={() => { voice.current = false; handleText('haan') }}>{L(lang, 'Yes, save', 'हाँ, सेव करें')}</button>
             <button className="btn danger" onClick={() => { voice.current = false; handleText('nahi') }}>{L(lang, 'No', 'नहीं')}</button>
           </div>
@@ -517,7 +537,7 @@ export default function App() {
         )}
         {mode === 'CLARIFYING' && flow?.ask === 'meds' && (
           <div className="row" role="group" aria-label={L(lang, 'Answer about medicines', 'दवाई के बारे में जवाब')} style={{ justifyContent: 'center' }}>
-            <button className="btn" onClick={() => { stopListening.current?.(); stopListening.current = null; voice.current = false; setMode(restMode()); typedRef.current?.focus() }}>⌨️ {L(lang, 'Type it', 'लिखें')}</button>
+            <button className="btn" onClick={() => { stopMic(); voice.current = false; setMode(restMode()); typedRef.current?.focus() }}>⌨️ {L(lang, 'Type it', 'लिखें')}</button>
             <button className="btn" onClick={startListening}>🎤 {L(lang, 'Speak', 'बोलें')}</button>
             <button className="btn" onClick={() => handleText('nahi')}>{L(lang, 'None', 'कोई नहीं')}</button>
           </div>
@@ -549,41 +569,43 @@ export default function App() {
         'AarogyaVoice आपके अपने रिकॉर्ड रखने और समझने में मदद करता है। यह बीमारी नहीं बताता और डॉक्टर की जगह नहीं लेता। रिकॉर्ड इसी फ़ोन में रहते हैं; सिर्फ़ अभी बोला गया वाक्य समझने के लिए भेजा जाता है।')}</p>
 
       {redFlag && (
-        <div className="overlay" role="alertdialog" aria-modal="true" aria-labelledby="rf">
+        <Modal alert labelledBy="rf" onClose={() => { setRedFlag(false); setMode('IDLE') }}>
           <div className="card alert">
             <h2 id="rf">⚠️ {L(lang, 'This may be an emergency', 'यह आपात स्थिति हो सकती है')}</h2>
             <p>{SAY.redFlag(lang)}</p>
-            <a className="call" href="tel:112">📞 {L(lang, 'Call 112', '112 पर कॉल करें')}</a>
+            <a className="call" href="tel:112" autoFocus>📞 {L(lang, 'Call 112', '112 पर कॉल करें')}</a>
             <p className="small muted">{L(lang, 'AarogyaVoice cannot judge emergencies. Please get medical help.', 'AarogyaVoice आपात स्थिति नहीं परख सकता। कृपया डॉक्टर की मदद लें।')}</p>
             <button className="btn" onClick={() => { setRedFlag(false); setMode('IDLE') }}>{L(lang, 'Close', 'बंद करें')}</button>
           </div>
-        </div>
+        </Modal>
       )}
 
       {reminder && (
-        <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="rem">
+        <Modal labelledBy="rem">
           <div className="card" style={{ textAlign: 'center' }}>
             <h2 id="rem">💊 {reminder.med.name} {reminder.med.dose} mg</h2>
             <p>{bot}</p>
             <div className="row" style={{ justifyContent: 'center' }}>
-              <button className="btn primary" onClick={() => { stopListening.current?.(); reminderAnswer('haan', reminder) }}>{L(lang, 'Yes, taken', 'हाँ, ले ली')}</button>
-              <button className="btn" onClick={() => { stopListening.current?.(); reminderAnswer('baad mein', reminder) }}>{L(lang, 'Later (15 min)', 'बाद में (15 मिनट)')}</button>
+              <button className="btn primary" autoFocus onClick={() => { stopMic(); reminderAnswer('haan', reminder) }}>{L(lang, 'Yes, taken', 'हाँ, ले ली')}</button>
+              <button className="btn" onClick={() => { stopMic(); reminderAnswer('baad mein', reminder) }}>{L(lang, 'Later (15 min)', 'बाद में (15 मिनट)')}</button>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
 
       {showSummary && <Summary data={data} lang={lang} onClose={() => setShowSummary(false)} onPrint={() => printBlock('summary')} />}
 
-      {toast && (
-        <div className="card toast no-print" role="status">
-          <span>{toast}</span>
-          <div className="row">
-            <button className="btn" onClick={() => act({ type: 'undo' })}>{L(lang, 'Undo', 'वापस लें')}</button>
-            <button className="btn" onClick={() => setToast(null)} aria-label="Close">✕</button>
+      <div role="status" aria-live="polite">
+        {toast && (
+          <div className="card toast no-print">
+            <span>{toast}</span>
+            <div className="row">
+              <button className="btn" onClick={() => act({ type: 'undo' })}>{L(lang, 'Undo', 'वापस लें')}</button>
+              <button className="btn" onClick={() => setToast(null)} aria-label={L(lang, 'Close', 'बंद करें')}>✕</button>
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </main>
   )
 }

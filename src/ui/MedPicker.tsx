@@ -1,6 +1,6 @@
 // "Which medicine?": the closest names as big buttons, plus search over the whole directory.
 // Used when a spoken name is unclear, and to add names to "My medicines".
-import { useEffect, useRef, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { directorySize, findMedicine, searchDirectory, type Med } from '../core/meddir'
 import { canListen, listen } from '../core/speech'
 import { L, type Lang } from '../core/turn'
@@ -19,8 +19,10 @@ export function MedPicker({ lang, options = [], heard, title, onPick }: Props) {
   const [listening, setListening] = useState(false)
   const stop = useRef<(() => void) | null>(null)
   useEffect(() => () => stop.current?.(), [])
-  const results = q.trim() ? searchDirectory(q) : []
   const size = directorySize()
+  // Search only when the text changes, and let typing stay smooth while it runs (a sound-alike search over 178k names).
+  const dq = useDeferredValue(q)
+  const results = useMemo(() => (dq.trim() ? searchDirectory(dq) : []), [dq, size])
 
   function speakName() {
     if (listening) { stop.current?.(); setListening(false); return }

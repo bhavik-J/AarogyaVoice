@@ -1,19 +1,29 @@
 // Deterministic checks that never depend on the AI: safety, numbers, fuzzy names, ranges.
 
 // Red-flag phrases (Devanagari, romanised Hindi, English). Checked before anything else.
+// Red-flag phrases, written in one canonical spelling (see redFlagForm). Checked before anything else.
 const RED_FLAGS = [
-  'chest pain', 'heart attack', 'breathless', 'can\'t breathe', 'cannot breathe', 'not able to breathe',
-  'fainted', 'fainting', 'unconscious', 'passed out', 'stroke',
-  'seene mein dard', 'seene me dard', 'sine men dard', 'sine mein dard', 'chhati mein dard', 'chhati men dard',
-  'chhaati', 'saans nahi', 'saans nahin', 'sans nahi', 'sans nahin', 'saans lene mein', 'sans lene men',
-  'saans phool', 'sans fool', 'behosh', 'behoshi',
-  'सीने में दर्द', 'छाती में दर्द', 'सांस नहीं', 'साँस नहीं', 'सांस लेने में', 'साँस लेने में', 'सांस फूल', 'साँस फूल', 'बेहोश',
+  'chest pain', 'heart attack', 'breathless', 'can t breathe', 'cannot breathe', 'not able to breathe', 'short of breath',
+  'fainted', 'fainting', 'unconscious', 'passed out', 'stroke', 'paralysis',
+  'seene mein dard', 'seene mein dabav', 'seene mein bhari', 'chhati', 'dil ka daura', 'dil ka dora',
+  'saans nahi', 'saans nahin', 'saans lene', 'saans phool', 'saans ruk', 'behosh', 'lakva', 'lakwa', 'lakava',
 ]
 
+/** One spelling for the many ways speech engines write the same words (मे / me / men / mein, sine / seene, sans / saans…). */
+function redFlagForm(text: string): string {
+  return ` ${norm(text)} `
+    .replace(/ (me|men|mein|main|mai|mei) /g, ' mein ')
+    .replace(/ (sine|sene|seena|sina|sinne) /g, ' seene ')
+    .replace(/ (chati|chaati|chhaati|chhati|chhatee) /g, ' chhati ')
+    .replace(/ (sans|swas|shwas|svas|saas|sas) /g, ' saans ')
+    .replace(/ (fool|phul|ful|phula|fula) /g, ' phool ')
+    .replace(/ (dabaav|dabav|daba) /g, ' dabav ')
+    .replace(/\s+/g, ' ')
+}
+
 export function isRedFlag(text: string): boolean {
-  const t = text.toLowerCase()
-  const r = translit(t)
-  return RED_FLAGS.some((p) => t.includes(p) || r.includes(p))
+  const t = redFlagForm(text)
+  return RED_FLAGS.some((p) => t.includes(` ${p}`))
 }
 
 // --- Devanagari → Latin (rough, good enough for keyword and fuzzy matching) ---
@@ -108,25 +118,41 @@ export const bothWays = (n: number) => `${hindiNumber(n)}, ${englishNumber(n)}`
 const WORD_NUM: Record<string, number> = {
   ek: 1, do: 2, teen: 3, tin: 3, char: 4, chaar: 4, panch: 5, paanch: 5, chhah: 6, chhe: 6, chhai: 6, che: 6,
   sat: 7, saat: 7, ath: 8, aath: 8, nau: 9, das: 10, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6,
-  seven: 7, eight: 8, nine: 9, ten: 10,
+  seven: 7, eight: 8, nine: 9, ten: 10, bees: 20, bis: 20, pachis: 25, pachchis: 25, pachees: 25, tees: 30, tis: 30,
+  chalis: 40, chaalis: 40, pachas: 50, pachaas: 50, sattar: 70, pachhattar: 75, assi: 80, nabbe: 90,
+  dhai: 2.5, dhaai: 2.5, derh: 1.5, dedh: 1.5, twenty: 20, thirty: 30, forty: 40, fifty: 50, hundred: 100,
 }
+const HUNDRED = new Set(['sau', 'hundred'])
+const THOUSAND = new Set(['hazaar', 'hazar', 'hajar', 'hajaar', 'thousand'])
 
-/** "panch fut chhah inch" → "5 fut 6 inch" (text must already be normalised). */
+/** "do sau" → 200 when spoken numbers aren't digits. */
 export const numberize = (t: string) => t.split(' ').map((w) => (WORD_NUM[w] !== undefined ? String(WORD_NUM[w]) : w)).join(' ')
 
-export function firstNumber(text: string): number | undefined {
-  const t = norm(text)
-  const m = t.match(/\d+(\.\d+)?/)
-  if (m) return Number(m[0])
-  const words = t.split(' ')
+/** Every number in the text, with the word that follows it: "2 goli Metformin 500 mg" → [{2,'goli'}, {500,'mg'}]. */
+export function numbersIn(text: string): { value: number; next: string }[] {
+  const words = norm(text).split(' ')
+  const out: { value: number; next: string }[] = []
   for (let i = 0; i < words.length; i++) {
-    const w = words[i]
-    if (WORD_NUM[w] !== undefined) {
-      if (words[i + 1] === 'sau' || words[i + 1] === 'hundred') return WORD_NUM[w] * 100
-      return WORD_NUM[w]
+    const digits = words[i].match(/^(\d+(?:\.\d+)?)(mg)?$/)
+    if (digits) { out.push({ value: Number(digits[1]), next: digits[2] ?? words[i + 1] ?? '' }); continue }
+    if (WORD_NUM[words[i]] === undefined && !THOUSAND.has(words[i])) continue
+    // "ek hazaar do sau" = 1200, "aath sau pachaas" = 850, "dhai sau" = 250
+    let total = 0, cur = 0, j = i
+    for (; j < words.length; j++) {
+      const w = words[j]
+      if (WORD_NUM[w] !== undefined && !(w === 'hundred')) cur += WORD_NUM[w]
+      else if (HUNDRED.has(w)) cur = (cur || 1) * 100
+      else if (THOUSAND.has(w)) { total += (cur || 1) * 1000; cur = 0 }
+      else break
     }
+    out.push({ value: total + cur, next: words[j] ?? '' })
+    i = j - 1
   }
-  return undefined
+  return out
+}
+
+export function firstNumber(text: string): number | undefined {
+  return numbersIn(text)[0]?.value
 }
 
 // --- Lab ranges (from the report itself) ---
