@@ -5,7 +5,7 @@ import { checkAI, understand } from './core/llm'
 import { pickBestHearing } from './core/rules'
 import { dueNow, reminderReply, SNOOZE_MS, type Due, type ReminderState } from './core/reminders'
 import { explain, parseRows, pdfLines } from './core/reports'
-import { canListen, echo, listen, READ_PAUSE_MS, speak, speakerState, stopSpeaking } from './core/speech'
+import { canListen, echo, listen, READ_PAUSE_MS, setSpeakerState, speak, speakerState, stopSpeaking } from './core/speech'
 import { foodText, L, SAY, step, type Action, type Flow, type Lang, type Mode } from './core/turn'
 import { answer, reportsNewestFirst, valuesOf } from './core/vault'
 import { MicIcon, Panels, Summary, type Tab } from './ui/Panels'
@@ -401,16 +401,6 @@ export default function App() {
     say(s.say)
   }
 
-  function onMedsPhoto(file: File) {
-    const f = S.current.flow
-    if (!f) return
-    voice.current = false
-    const s = step(f, { intent: f.intent, language: 'hi', red_flag: false, slots: { meds: L(lang, 'Photo of medicines (see card)', 'दवाइयों की फ़ोटो (कार्ड में देखें)'), medsPhoto: file } }, lang)
-    setFlow(s.flow)
-    setMode(s.mode)
-    say(s.say)
-  }
-
   function printBlock(id: string) {
     const el = document.getElementById(id)
     if (!el) return
@@ -484,6 +474,7 @@ export default function App() {
         <div className="card small" role="note">
           🔇 {L(lang, 'Text-only mode: replies are shown on screen, not spoken. To add a Hindi voice — Mac: System Settings → Accessibility → Spoken Content → System Voice → Manage Voices → Hindi. Android: Settings → Text-to-speech → Google → Install voice data → Hindi. Then use "Test voice" on the Timeline tab.',
             'सिर्फ़-लिखित मोड: जवाब बोले नहीं, लिखकर दिखाए जा रहे हैं। हिंदी आवाज़ जोड़ने के लिए — Mac: System Settings → Accessibility → Spoken Content → System Voice → Manage Voices → Hindi। Android: Settings → Text-to-speech → Google → Install voice data → Hindi। फिर टाइमलाइन टैब में "आवाज़ जाँचें" दबाइए।')}
+          <div><button className="btn primary" style={{ marginTop: 10 }} onClick={() => { setSpeakerState('ok'); refresh() }}>🔊 {L(lang, 'Turn voice on', 'आवाज़ चालू करें')}</button></div>
         </div>
       )}
       <section className="voice" aria-live="polite">
@@ -526,10 +517,6 @@ export default function App() {
         )}
         {mode === 'CLARIFYING' && flow?.ask === 'meds' && (
           <div className="row" role="group" aria-label={L(lang, 'Answer about medicines', 'दवाई के बारे में जवाब')} style={{ justifyContent: 'center' }}>
-            <label className="btn primary" style={{ display: 'inline-flex', alignItems: 'center' }}>
-              📷 {L(lang, 'Take a photo', 'फ़ोटो लें')}
-              <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) onMedsPhoto(f); e.target.value = '' }} />
-            </label>
             <button className="btn" onClick={() => { stopListening.current?.(); stopListening.current = null; voice.current = false; setMode(restMode()); typedRef.current?.focus() }}>⌨️ {L(lang, 'Type it', 'लिखें')}</button>
             <button className="btn" onClick={startListening}>🎤 {L(lang, 'Speak', 'बोलें')}</button>
             <button className="btn" onClick={() => handleText('nahi')}>{L(lang, 'None', 'कोई नहीं')}</button>

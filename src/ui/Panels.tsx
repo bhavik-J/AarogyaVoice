@@ -179,7 +179,7 @@ function Reports({ data, lang, selectedReport, setSelectedReport, onUpload, onSa
         <div className="row">
           <label className="btn primary" style={{ display: 'inline-flex', alignItems: 'center' }}>
             📄 {L(lang, 'Upload PDF', 'PDF अपलोड करें')}
-            <input type="file" accept="application/pdf,image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) onUpload(f); e.target.value = '' }} />
+            <input type="file" accept="application/pdf" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) onUpload(f); e.target.value = '' }} />
           </label>
           <button className="btn" onClick={onSample}>{L(lang, 'Try sample report', 'नमूना रिपोर्ट आज़माएँ')}</button>
         </div>

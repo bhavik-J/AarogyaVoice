@@ -172,11 +172,11 @@ const saidBefore = await page.evaluate(() => window.__said.length)
 await type('Meri last sugar report kab thi?')
 await page.waitForFunction(() => document.querySelector('.transcript .bot')?.textContent?.includes('2026'))
 ok(await page.evaluate((n) => window.__said.length === n, saidBefore), 'text-only mode: reply shown, nothing spoken')
-await page.click('[role=tab]:has-text("टाइमलाइन")')
-await page.click('button:has-text("आवाज़ जाँचें")')
-await page.click('button:has-text("सुनाई दिया")')
+await page.click('button:has-text("आवाज़ चालू करें")')
 await page.waitForSelector('text=सिर्फ़-लिखित मोड', { state: 'detached' })
-ok(true, 'test voice turns speech back on')
+await type('Meri last sugar report kab thi?')
+await page.waitForFunction((n) => window.__said.length > n, saidBefore)
+ok(true, '"Turn voice on" makes conversations speak again')
 
 // Red flag
 await type('seene mein dard ho raha hai')
@@ -234,17 +234,15 @@ await page.waitForSelector('.item:has-text("Metformin 500 mg")')
 ok(true, 'medicines said during setup were added')
 ok(!(await page.locator('text=Telmisartan').count()) && !(await page.locator('text=Amlodipine').count()), 'new profile does not see the demo records')
 
-// Medicines question: answer with a photo
+// Medicines question: speak or type, no photo option
 await page.click('button:has-text("तकलीफ़ बताएँ")')
 for (const a of ['sir dard hai', 'kal se', '5', 'nahi']) { await type(a); await page.waitForTimeout(150) }
-await page.waitForSelector('text=फ़ोटो लें')
-ok(await page.locator('button:has-text("लिखें")').count() === 1 && await page.locator('button:has-text("बोलें")').count() === 1, 'medicines question offers photo, type and speak')
-await page.setInputFiles('input[capture]', `${OUT}/0-onboarding-${scheme}.png`)
-await page.waitForSelector('text=हाँ, सेव करें')
+await page.waitForSelector('button:has-text("लिखें")')
+ok(await page.locator('button:has-text("बोलें")').count() === 1 && await page.locator('text=फ़ोटो').count() === 0 && await page.locator('input[type=file][accept^="image"]').count() === 0, 'medicines question offers type and speak, no photo')
+await type('Crocin')
 await page.click('button:has-text("हाँ, सेव करें")')
-await page.waitForSelector('.card img[alt="ली गई दवाइयों की फ़ोटो"]')
-ok(true, 'photo of medicines saved on the doctor card')
-await page.screenshot({ path: `${OUT}/9-photo-card-${scheme}.png`, fullPage: true })
+await page.waitForSelector('.card:has-text("Crocin")')
+ok(true, 'typed medicines answer saved on the doctor card')
 
 // A Hindi voice that never plays: the app must fall back and still speak the whole line
 await page.evaluate(() => { window.__brokenHindi = true; window.__said = [] })

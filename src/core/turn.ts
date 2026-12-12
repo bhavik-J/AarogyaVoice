@@ -29,7 +29,7 @@ const QUESTION: Record<string, [string, string]> = {
   since: ['Since when have you had this?', 'यह कब से हो रहा है?'],
   severity: ['On a scale of 1 to 10, how bad is it?', 'एक से दस में, तकलीफ़ कितनी है?'],
   other: ['Any other symptoms?', 'कोई और तकलीफ़ भी है?'],
-  meds: ['Which medicines have you taken for it? You can speak, type, or take a photo.', 'इसके लिए कौन सी दवाई ली है? बोलिए, लिखिए, या फ़ोटो लीजिए।'],
+  meds: ['Which medicines have you taken for it? You can say them or type them.', 'इसके लिए कौन सी दवाई ली है? बोलकर या लिखकर बताइए।'],
   name: ['Which medicine? Say the name, or search the list.', 'कौन सी दवाई? नाम बोलिए, या सूची में खोजिए।'],
   dose: ['How many mg?', 'कितने mg की?'],
   times: ['When do you take it: morning, afternoon or night?', 'कब लेनी है: सुबह, दोपहर या रात?'],

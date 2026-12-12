@@ -1,7 +1,7 @@
 // Voice self-test (open /?voicetest): speaks 6 typical lines with the app's real speech code, records what
 // the browser reports for each, asks what the person actually heard, and sends the report to the local server.
 import { useEffect, useState } from 'react'
-import { lastVoice, speak } from '../core/speech'
+import { lastVoice, setSpeakerState, speak } from '../core/speech'
 import type { Lang } from '../core/turn'
 
 const LINES: [Lang, string][] = [
@@ -50,6 +50,8 @@ export function VoiceSelfTest() {
 
   async function report(answer: string) {
     setHeard(answer)
+    // Heard everything: make sure the app talks in conversations too (it stays silent in text-only mode).
+    if (answer === 'all') setSpeakerState('ok')
     const body = { userAgent: navigator.userAgent, voices, lines: rows, heard: answer, missing }
     try {
       const r = await fetch('/api/voicetest', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
