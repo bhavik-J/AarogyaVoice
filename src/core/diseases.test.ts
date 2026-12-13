@@ -145,3 +145,23 @@ describe('symptoms use the directory', () => {
     expect(step(flow, parseRules('haan, piliya bhi hai', { intent: 'symptom', ask: 'other' }), 'hi').flow?.slots.other).toBe('Jaundice')
   })
 })
+
+describe('"I don\'t know my medicines" is understood, not saved as a medicine', () => {
+  it('recognises it in Hindi, Hinglish and English', async () => {
+    const { MEDS_UNKNOWN, medsFromText } = await import('./profile')
+    for (const said of ['मैं लेता हूँ पर मुझे पता नहीं दवाइयों के नाम क्या हैं।', 'pata nahi', 'naam yaad nahi', 'मालूम नहीं', 'bhool gaya naam',
+      "I don't know the names", 'idk', 'not sure what they are called']) {
+      expect(parseField('medications', said), said).toBe(MEDS_UNKNOWN)
+    }
+    expect(medsFromText(MEDS_UNKNOWN)).toEqual([])
+  })
+
+  it('keeps the names it did hear, and notes the rest', () => {
+    expect(parseField('medications', 'Metformin leta hoon, baaki ke naam yaad nahi')).toBe('Metformin; names of the others not known')
+  })
+
+  it('leaves ordinary answers alone', () => {
+    expect(parseField('medications', 'Metformin 500 aur Amlodipine 5')).toBe('Metformin 500 aur Amlodipine 5')
+    expect(parseField('medications', 'nahi')).toBe('None')
+  })
+})

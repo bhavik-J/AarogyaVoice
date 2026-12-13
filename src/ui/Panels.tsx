@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { forgetMedicine, learnMedicine, type Data, type Medicine } from '../core/db'
 import { lookup } from '../core/meddir'
+import { MEDS_UNKNOWN } from '../core/profile'
 import { MedPicker } from './MedPicker'
 import { flag } from '../core/guards'
 import { localDate } from '../core/reminders'
@@ -305,7 +306,7 @@ export function Summary({ data, lang, onClose, onPrint }: { data: Data; lang: La
 
         <h3>{L(lang, 'Current medicines', 'अभी की दवाइयाँ')}</h3>
         <ul>{s.medicines.map((m) => <li key={m.id}>{medLabel(m)}: {medTimes(m, lang)}</li>)}</ul>
-        {p?.medicationsText && <p className="small muted">{L(lang, 'Patient said: ', 'मरीज़ ने बताया: ')}{p.medicationsText}</p>}
+        {p?.medicationsText && <p className="small muted">{L(lang, 'Patient said: ', 'मरीज़ ने बताया: ')}{p.medicationsText === MEDS_UNKNOWN ? L(lang, 'takes medicines, names not known', 'दवाइयाँ लेते हैं, नाम नहीं पता') : p.medicationsText}</p>}
 
         <h3>{L(lang, 'Doses (last 30 days)', 'खुराक (पिछले 30 दिन)')}</h3>
         <p>{L(lang, `${s.taken} taken, ${s.missed.length} missed`, `${s.taken} ली, ${s.missed.length} छूटीं`)}

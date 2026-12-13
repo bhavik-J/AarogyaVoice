@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import * as db from '../core/db'
 import { lev, lowConfidence, norm } from '../core/guards'
-import { ASK, FIELDS, LABEL, OPTIONAL, RETRY, medsFromText, parseField, type Field } from '../core/profile'
+import { ASK, FIELDS, LABEL, MEDS_UNKNOWN, OPTIONAL, RETRY, medsFromText, namesNotKnown, parseField, type Field } from '../core/profile'
 import { conditionsFrom } from '../core/diseases'
 import { canListen, listen, READ_PAUSE_MS, setSpeakerState, speak, speakerState, stopSpeaking } from '../core/speech'
 import { L, type Lang } from '../core/turn'
@@ -107,6 +107,11 @@ export function Welcome({ lang: chosen, setLang, onReady }: Props) {
       const next = { ...answers, [f]: value }
       setAnswers(next)
       // Implicit confirmation, before the next question: "ठीक है, उम्र: 64।"
+      if (value === MEDS_UNKNOWN) {
+        // Not a medicine: say what was understood, and that it's fine
+        return nextField(field + 1, next, L(lang, 'Okay, you take medicines but don\'t know their names. That\'s fine: you can add them later in the Medicines tab.',
+          'ठीक है, आप दवाइयाँ लेते हैं पर उनके नाम नहीं पता। कोई बात नहीं, बाद में दवाइयाँ टैब में जोड़ सकते हैं।'))
+      }
       const shown = value === 'None' ? L(lang, 'none', 'कोई नहीं') : f === 'height' ? `${value} cm` : f === 'weight' ? `${value} kg` : value
       return nextField(field + 1, next, L(lang, `Okay, ${L('en', ...LABEL[f]).replace(/ \(.*\)/, '').toLowerCase()}: ${shown}.`, `ठीक है, ${L('hi', ...LABEL[f]).replace(/ \(.*\)/, '')}: ${shown}।`))
     }
@@ -166,7 +171,7 @@ export function Welcome({ lang: chosen, setLang, onReady }: Props) {
       setStage('review')
       S.current.stage = 'review'
       const l = S.current.lang
-      const summary = FIELDS.filter((f) => ans[f]).map((f) => `${L(l, ...LABEL[f])}: ${ans[f] === 'None' ? L(l, 'none', 'कोई नहीं') : ans[f]}`).join('। ')
+      const summary = FIELDS.filter((f) => ans[f]).map((f) => `${L(l, ...LABEL[f])}: ${ans[f] === 'None' ? L(l, 'none', 'कोई नहीं') : ans[f] === MEDS_UNKNOWN ? L(l, 'takes medicines, names not known', 'दवाइयाँ लेते हैं, नाम नहीं पता') : ans[f]}`).join('। ')
       return ask(`${heardBack} ${summary}। ${L(l, 'Is this correct? Say "yes" to create your profile.', 'क्या यह सही है? प्रोफ़ाइल बनाने के लिए "हाँ" बोलिए।')}`.trim())
     }
     setField(i)
@@ -189,8 +194,9 @@ export function Welcome({ lang: chosen, setLang, onReady }: Props) {
       heightCm: ans.height ? Number(parseField('height', ans.height)) || undefined : undefined,
       weightKg: ans.weight ? Number(parseField('weight', ans.weight)) || undefined : undefined,
       conditions: list(ans.conditions && ans.conditions !== 'None' ? conditionsFrom(ans.conditions) ?? ans.conditions : ans.conditions), // typed edits too
-      medicationsText: ans.medications && ans.medications !== 'None' ? ans.medications : undefined,
-    }, medsFromText(ans.medications ?? ''))
+      // a typed edit is understood too ("pata nahi" is saved as "names not known", never as a medicine)
+      medicationsText: ans.medications && ans.medications !== 'None' ? (parseField('medications', ans.medications) ?? ans.medications) : undefined,
+    }, medsFromText(parseField('medications', ans.medications ?? '') ?? ''))
     onReady(id, true)
   }
 
@@ -315,7 +321,9 @@ export function Welcome({ lang: chosen, setLang, onReady }: Props) {
             </label>
           ))}
           {answers.medications && answers.medications !== 'None' && (
-            <p className="small muted">{L(lang, 'Medicines I recognised: ', 'पहचानी गई दवाइयाँ: ')}{medsFromText(answers.medications).map((m) => m.name).join(', ') || L(lang, 'none (saved as text)', 'कोई नहीं (लिखकर सेव होगा)')}</p>
+            <p className="small muted">{L(lang, 'Medicines I recognised: ', 'पहचानी गई दवाइयाँ: ')}{medsFromText(answers.medications).map((m) => m.name).join(', ') || (answers.medications === MEDS_UNKNOWN || namesNotKnown(answers.medications)
+              ? L(lang, 'none: you don\'t know the names yet. Add them later in the Medicines tab.', 'कोई नहीं: अभी नाम नहीं पता। बाद में दवाइयाँ टैब में जोड़ सकते हैं।')
+              : L(lang, 'none (saved as text)', 'कोई नहीं (लिखकर सेव होगा)'))}</p>
           )}
           <div className="voice" style={{ marginTop: 0 }}>{mic}{transcript}</div>
           <div className="row" style={{ marginTop: 12 }}>

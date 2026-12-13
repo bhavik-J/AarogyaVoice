@@ -31,6 +31,13 @@ export const RETRY: Record<Field, [string, string]> = {
 
 const NONE = /^(nahi|nahin|nai|na|no|none|nothing|kuch nahi|kuch nahin|koi nahi|koi nahin|nil)( hai| he| h)?$/
 
+/** Saved when the person takes medicines but doesn't know their names: shown in their language, never matched as a medicine. */
+export const MEDS_UNKNOWN = 'Takes medicines; names not known'
+// "mujhe pata nahi", "naam yaad nahi", "मालूम नहीं", "bhool gaya", "I don't know", "idk", "not sure"…
+const NOT_KNOWN = /\b(pata ?(nahi|nahin|nhi|na)|(nahi|nahin|nhi) ?pata|(malum|maloom|maalum|maaloom) ?(nahi|nahin|nhi)|(nahi|nahin|nhi) ?(malum|maloom|maalum|maaloom)|ya+d ?(nahi|nahin|nhi)|(nahi|nahin|nhi) ?ya+d|(bhul|bhool) ?(gaya|gayi|gai|gaye|jata|jati|jate)|don ?t know|do not know|dont know|didn ?t know|no idea|not sure|idk|i dunno|dunno|don ?t remember|do not remember|can ?t remember|cannot remember|forgot)\b/
+/** The answer says they don't know (or can't remember) their medicines' names. */
+export const namesNotKnown = (text: string) => NOT_KNOWN.test(numberize(norm(text)))
+
 /** Turns a spoken or typed answer into a clean value, or null if it doesn't make sense for that field. */
 export function parseField(f: Field, text: string): string | null {
   const raw = text.trim()
@@ -72,14 +79,21 @@ export function parseField(f: Field, text: string): string | null {
     }
     case 'conditions': // known conditions by sound ("sugar", "बीपी", "thairoid"), filler dropped; null = nothing usable, ask again
       return NONE.test(t) ? 'None' : conditionsFrom(raw.slice(0, 300))
-    default: // medications
-      return NONE.test(t) ? 'None' : raw.slice(0, 300)
+    default: { // medications
+      if (NONE.test(t)) return 'None'
+      if (namesNotKnown(raw)) {
+        // "Metformin leta hoon, baaki ke naam yaad nahi": keep the names it did hear, note the rest
+        const named = medsFromText(raw).map((m) => m.name)
+        return named.length ? `${named.join(', ')}; names of the others not known` : MEDS_UNKNOWN
+      }
+      return raw.slice(0, 300)
+    }
   }
 }
 
 /** "Metformin 500 subah aur Amlodipine 5" → medicine records the reminders can use. */
 export function medsFromText(text: string): Omit<Medicine, 'id' | 'createdAt'>[] {
-  if (!text || text === 'None') return []
+  if (!text || text === 'None' || text === MEDS_UNKNOWN) return []
   const out: Omit<Medicine, 'id' | 'createdAt'>[] = []
   for (const part of norm(text).split(/,|;|\.| aur | and | or | tatha /)) {
     const m = extractMedicine(part, [])
