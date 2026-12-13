@@ -1,8 +1,7 @@
-/* Neumorphic, but readable for 60+: soft shadows only shape surfaces; text and buttons keep WCAG AA contrast. */
+/* Wispr Flow's warm "paper" palette (cream, deep teal, lavender), kept high-contrast for 60+: all AA, most AAA. */
 :root {
-  /* Beige surfaces, white highlights, tan shadows; brown accent keeps AA contrast. */
-  --bg: #f1e9dd; --text: #3b2a1a; --muted: #6b5440; --accent: #8b5e34; --accent-text: #ffffff;
-  --warn: #b4400f; --danger: #b91c1c; --ok: #356b22; --sh-d: #d3c2a8; --sh-l: #ffffff; --on-warn: #ffffff; --on-danger: #ffffff;
+  --bg: #fffbe9; --text: #1a1a1a; --muted: #5b5040; --accent: #034f46; --accent-text: #ffffff; --accent-soft: #f0d7ff;
+  --warn: #b4400f; --danger: #b91c1c; --ok: #356b22; --sh-d: #e7dcc4; --sh-l: #ffffff; --on-warn: #ffffff; --on-danger: #ffffff;
   --raised: 8px 8px 16px var(--sh-d), -8px -8px 16px var(--sh-l);
   --raised-sm: 4px 4px 8px var(--sh-d), -4px -4px 8px var(--sh-l);
   --pressed: inset 6px 6px 12px var(--sh-d), inset -6px -6px 12px var(--sh-l);
@@ -11,7 +10,7 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #2b241c; --text: #f5eee4; --muted: #d6c8b4; --accent: #d9b48c; --accent-text: #2a1d10;
+    --bg: #2b241c; --text: #f5eee4; --muted: #d6c8b4; --accent: #5ec9b6; --accent-text: #06302b; --accent-soft: #f0d7ff;
     --warn: #f0a35e; --danger: #f87171; --ok: #9fd18a; --sh-d: #1d1813; --sh-l: #3a3026; --on-warn: #2a1d10; --on-danger: #2a1d10;
     color-scheme: dark;
   }
@@ -27,10 +26,10 @@ button, input, select { font: inherit; color: inherit; }
 
 /* Header */
 .top { display: flex; align-items: center; gap: 12px; justify-content: space-between; flex-wrap: wrap; }
-.brand h1 { margin: 0; font-size: 1.5rem; }
+.brand h1 { margin: 0; font-size: 1.5rem; font-family: Georgia, 'Times New Roman', serif; } /* Wispr's editorial serif, Latin-only name */
 .brand p { margin: 0; color: var(--muted); font-size: .85rem; }
-.badge { font-size: .8rem; padding: 6px 12px; border-radius: 999px; box-shadow: var(--pressed); color: var(--muted); }
-.badge.on { color: var(--ok); }
+.badge { font-size: .8rem; padding: 6px 12px; border-radius: 999px; background: var(--accent-soft); color: #1a1a1a; }
+.badge.on { font-weight: 600; }
 
 /* Primitives */
 .card { background: var(--bg); border-radius: var(--r); box-shadow: var(--raised); padding: 20px; margin: 20px 0; }
@@ -75,7 +74,7 @@ input[type='text'], input[type='search'] {
 /* Tabs */
 .tabs { display: flex; gap: 8px; padding: 8px; border-radius: 999px; box-shadow: var(--raised); margin-top: 28px; }
 .tabs button { flex: 1; min-height: 56px; border: 0; border-radius: 999px; background: transparent; cursor: pointer; font-weight: 600; color: var(--muted); }
-.tabs button[aria-pressed='true'] { box-shadow: var(--pressed); color: var(--accent); }
+.tabs button[aria-pressed='true'] { background: var(--accent-soft); color: #1a1a1a; }
 
 /* Records */
 .item { display: flex; gap: 14px; align-items: flex-start; padding: 14px 0; border-bottom: 1px solid color-mix(in srgb, var(--sh-d) 60%, transparent); }
