@@ -5,8 +5,8 @@ import { checkAI, understand } from './core/llm'
 import { pickBestHearing } from './core/rules'
 import { dueNow, reminderReply, SNOOZE_MS, type Due, type ReminderState } from './core/reminders'
 import { explain, parseRows, pdfLines } from './core/reports'
-import { canListen, echo, listen, READ_PAUSE_MS, setSpeakerState, speak, speakerState, stopSpeaking } from './core/speech'
-import { foodText, L, questionFor, SAY, step, type Action, type Flow, type Lang, type Mode } from './core/turn'
+import { canListen, listen, READ_PAUSE_MS, setSpeakerState, speak, speakerState, stopSpeaking } from './core/speech'
+import { foodText, L, restate, SAY, step, type Action, type Flow, type Lang, type Mode } from './core/turn'
 import { answer, reportsNewestFirst, valuesOf } from './core/vault'
 import { MicIcon, Modal, Panels, Summary, type Tab } from './ui/Panels'
 import { Welcome } from './ui/Welcome'
@@ -126,14 +126,10 @@ export default function App() {
     // Of the engine's guesses, use the one that makes most sense here (e.g. names a real medicine).
     const text = pickBestHearing(alternatives, { intent: flow?.intent, ask: flow?.ask, options: flow?.options, confirming: flow?.confirming, myMeds: data?.medicines.map((m) => m.name) ?? [] }) || first
     silences.current = 0
-    // Show, and say back, what was heard, so the user can check it before the app answers.
-    // Not for an emergency (no delay) or an unclear hearing (that gets "please repeat" instead).
+    // Show what was heard for a moment (an emergency goes straight on). The reply then says it back in other words.
     setYou(text)
     setReadBackPause(true)
-    if (isRedFlag(text)) { /* straight on */ }
-    else if (lowConfidence(confidence)) await new Promise((r) => setTimeout(r, READ_PAUSE_MS))
-    // Repeat the follow-up question with the answer; yes/no to the long read-back only gets "आपने कहा".
-    else await echo(text, lang, questionFor(S.current.flow?.ask, lang))
+    if (!isRedFlag(text)) await new Promise((r) => setTimeout(r, READ_PAUSE_MS))
     setReadBackPause(false)
     if (!isRedFlag(text) && lowConfidence(confidence)) {
       setYou(text)
@@ -150,17 +146,18 @@ export default function App() {
       return
     }
     fails.current = 0
-    handleText(text)
+    handleText(text, true)
   }
 
-  async function handleText(text: string) {
+  /** `spoken`: the text came from the microphone, so the reply starts by saying back what was understood. */
+  async function handleText(text: string, spoken = false) {
     const { flow, data, reminder, lang, ai } = S.current
     if (!data || !text.trim() || busy.current) return
     busy.current = true
-    try { await handleTurn(text, flow, data, reminder, lang, ai) } finally { busy.current = false }
+    try { await handleTurn(text, flow, data, reminder, lang, ai, spoken) } finally { busy.current = false }
   }
 
-  async function handleTurn(text: string, flow: Flow | null, data: db.Data, reminder: Due | null, lang: Lang, ai: boolean) {
+  async function handleTurn(text: string, flow: Flow | null, data: db.Data, reminder: Due | null, lang: Lang, ai: boolean, spoken: boolean) {
     setYou(text)
     setUnsure(null)
     if (isRedFlag(text)) return showRedFlag()
@@ -169,6 +166,9 @@ export default function App() {
     const ctx = { intent: flow?.intent, ask: flow?.ask, options: flow?.options, confirming: flow?.confirming, myMeds: data.medicines.map((m) => m.name) }
     const parsed = await understand(text, ctx, ai)
     const s = step(flow, parsed, lang, data.medicines.map((m) => m.name))
+    // Implicit confirmation: "ठीक है, तो यह do din se हो रहा है।" + the next question, in one reply.
+    const heardBack = spoken ? restate(flow, parsed, lang) : ''
+    if (heardBack) s.say = `${heardBack} ${s.say}`
     if (s.action?.type === 'save') {
       // Only say "saved" once the write really happened; on failure keep the answer and ask again.
       if (!(await act(s.action))) {

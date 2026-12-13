@@ -1,6 +1,6 @@
 // The conversation state machine: IDLE → LISTENING → CLARIFYING → CONFIRMING → SAVED (+ RED_FLAG).
 // Pure: takes the current flow and one understood utterance, returns what to say and do next.
-import { bothWays } from './guards'
+import { bothWays, hindiNumber } from './guards'
 import { lookup, usualStrengths } from './meddir'
 import type { Parsed, TimeSlot } from './rules'
 
@@ -35,10 +35,44 @@ const QUESTION: Record<string, [string, string]> = {
   times: ['When do you take it: morning, afternoon or night?', 'कब लेनी है: सुबह, दोपहर या रात?'],
 }
 
-/** The question asked for a slot, first sentence only ("इसके लिए कौन सी दवाई ली है?"), to repeat it with the answer. */
-export function questionFor(ask: string | undefined, lang: Lang): string | undefined {
-  const q = ask ? QUESTION[ask] : undefined
-  return q ? L(lang, ...q).split(/(?<=[?।.])\s/)[0] : undefined
+// Short acknowledgements, varied by question so replies don't all start the same way.
+const ACK: Record<string, [string, string]> = {
+  complaint: ['Got it', 'समझ गई'], since: ['Okay', 'ठीक है'], severity: ['Got it', 'समझ गई'], other: ['Alright', 'अच्छा'],
+  meds: ['Okay', 'ठीक है'], name: ['Okay', 'ठीक है'], dose: ['Got it', 'समझ गई'], times: ['Alright', 'अच्छा'],
+}
+
+/** "mujhe kal se pet mein dard hai" → "pet mein dard" (the complaint itself, without "I have" / "hai"). */
+function complaintCore(text: string): string {
+  return text.trim()
+    .replace(/^(mujhe|mujhko|mere|meri|mera|मुझे|मुझको|मेरे|मेरी|i have|i've got|i am having|i'm having|i have got)\s+/i, '')
+    .replace(/\s*(hai|hain|ho raha hai|ho rahi hai|ho rahe hain|है|हैं|हो रहा है|हो रही है)\s*[.।!]?$/i, '')
+    .trim()
+}
+
+/**
+ * Implicit confirmation: says back, in other words, what was understood from a spoken answer
+ * ("Okay, so it has been do din se.", "Got it, 7 out of 10."), to put before the next question.
+ * Empty when nothing was understood (the question is simply asked again) or for yes/no answers.
+ */
+export function restate(before: Flow | null, p: Parsed, lang: Lang): string {
+  if (p.red_flag) return ''
+  const ask = before?.confirming ? undefined : before ? before.ask : p.intent === 'symptom' ? 'complaint' : undefined
+  if (!ask) return ''
+  const v = p.slots?.[ask]
+  if (v === undefined || v === '' || (Array.isArray(v) && !v.length)) return ''
+  const ok = L(lang, ...(ACK[ask] ?? ['Okay', 'ठीक है']))
+  const none = v === 'None'
+  switch (ask) {
+    case 'complaint': return L(lang, `${ok}, you have ${complaintCore(v)}.`, `${ok}, आपको ${complaintCore(v)} है।`)
+    case 'since': return L(lang, `${ok}, so it has been ${v}.`, `${ok}, तो यह ${v} हो रहा है।`)
+    case 'severity': return L(lang, `${ok}, ${v} out of 10.`, `${ok}, तकलीफ़ दस में से ${v} (${hindiNumber(v)})।`)
+    case 'other': return none ? L(lang, `${ok}, no other symptoms.`, `${ok}, और कोई तकलीफ़ नहीं।`) : L(lang, `${ok}, also ${v}.`, `${ok}, साथ में ${v} भी।`)
+    case 'meds': return none ? L(lang, `${ok}, no medicine taken.`, `${ok}, कोई दवाई नहीं ली।`) : L(lang, `${ok}, you took ${v}.`, `${ok}, आपने ${v} ली है।`)
+    case 'name': return L(lang, `${ok}, ${v}.`, `${ok}, ${v}।`)
+    case 'dose': return L(lang, `${ok}, ${v} milligram.`, `${ok}, ${v} mg (${bothWays(v)})।`)
+    case 'times': return L(lang, `${ok}, ${timesText(v, lang)}.`, `${ok}, ${timesText(v, lang)}।`)
+    default: return ''
+  }
 }
 
 export const TIME_LABEL: Record<TimeSlot, [string, string]> = {

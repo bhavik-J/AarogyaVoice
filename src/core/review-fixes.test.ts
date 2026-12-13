@@ -46,13 +46,22 @@ describe('review fixes', () => {
   })
 })
 
-import { questionFor } from './turn'
+import { restate } from './turn'
 
-describe('answers are said back with their question', () => {
-  it('uses the first sentence of the question for the slot being answered', () => {
-    expect(questionFor('since', 'hi')).toBe('यह कब से हो रहा है?')
-    expect(questionFor('meds', 'hi')).toBe('इसके लिए कौन सी दवाई ली है?')
-    expect(questionFor('severity', 'en')).toBe('On a scale of 1 to 10, how bad is it?')
-    expect(questionFor(undefined, 'hi')).toBeUndefined()
+describe('says back what it understood, in other words (implicit confirmation)', () => {
+  const sym = (ask: string) => ({ intent: 'symptom' as const, slots: {}, ask })
+  const heard = (slots: Record<string, unknown>, intent = 'symptom') => ({ intent: intent as any, language: 'hi' as const, slots, red_flag: false })
+  it('rephrases each kind of answer', () => {
+    expect(restate(null, heard({ complaint: 'mujhe pet mein dard hai' }), 'hi')).toBe('समझ गई, आपको pet mein dard है।')
+    expect(restate(sym('since'), heard({ since: 'do din se' }), 'hi')).toBe('ठीक है, तो यह do din se हो रहा है।')
+    expect(restate(sym('severity'), heard({ severity: 7 }), 'hi')).toBe('समझ गई, तकलीफ़ दस में से 7 (सात)।')
+    expect(restate(sym('other'), heard({ other: 'None' }), 'hi')).toBe('अच्छा, और कोई तकलीफ़ नहीं।')
+    expect(restate(sym('meds'), heard({ meds: 'Crocin' }), 'en')).toBe('Okay, you took Crocin.')
+    expect(restate({ intent: 'medicine', slots: {}, ask: 'dose' }, heard({ dose: 500 }, 'medicine'), 'hi')).toBe('समझ गई, 500 mg (पाँच सौ, five hundred)।')
+  })
+  it('says nothing back when it did not understand, for yes/no, or for an emergency', () => {
+    expect(restate(sym('severity'), heard({}), 'hi')).toBe('') // the question is just asked again
+    expect(restate({ ...sym('since'), confirming: true }, heard({}, 'confirm'), 'hi')).toBe('')
+    expect(restate(null, { ...heard({ complaint: 'seene mein dard' }), red_flag: true }, 'hi')).toBe('')
   })
 })

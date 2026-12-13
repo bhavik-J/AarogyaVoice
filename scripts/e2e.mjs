@@ -67,11 +67,11 @@ await page.evaluate(() => { window.__queue = [['pet mein dard hai', 0.92], ['do 
 await mic()
 await page.waitForSelector('text=हाँ, सेव करें')
 await page.screenshot({ path: `${OUT}/1-confirm-${scheme}.png` })
-ok(await page.evaluate(() => window.__said.includes('आपने कहा: pet mein dard hai')), 'first sentence is said back ("आपने कहा: …")')
-ok(await page.evaluate(() => [['यह कब से हो रहा है?', 'do din se'], ['एक से दस में, तकलीफ़ कितनी है?', 'saat'], ['कोई और तकलीफ़ भी है?', 'ulti bhi'], ['इसके लिए कौन सी दवाई ली है?', 'nahi']]
-  .every(([q, a]) => { const i = window.__said.lastIndexOf(`आपका जवाब: ${a}।`); return i > 0 && window.__said[i - 1] === q })), 'each answer is said back after repeating its question ("<question> आपका जवाब: …")')
-const gap = await page.evaluate(() => { const i = window.__saidAt.findIndex((t, k) => t >= window.__heardAt && !window.__said[k].startsWith('आपने कहा') && !window.__said[k].startsWith('आपका जवाब') && window.__said[k - 1] && !window.__said[k + 1]?.startsWith('आपका जवाब')); return window.__saidAt[i] - window.__heardAt })
-ok(gap >= 1000, `next question comes ${gap} ms after the answer, after it is said back (≥ 1000)`)
+ok(await page.evaluate(() => ['समझ गई, आपको pet mein dard है।', 'ठीक है, तो यह do din se हो रहा है।', 'समझ गई, तकलीफ़ दस में से 7 (सात)।', 'अच्छा, साथ में ulti bhi भी।', 'ठीक है, कोई दवाई नहीं ली।']
+  .every((line) => window.__said.includes(line))), 'each spoken answer is said back in other words ("ठीक है, तो यह do din se हो रहा है।")')
+ok(await page.evaluate(() => { const i = window.__said.indexOf('ठीक है, तो यह do din se हो रहा है।'); return window.__said[i + 1] === 'एक से दस में, तकलीफ़ कितनी है?' }), 'the rephrase comes right before the next question')
+const gap = await page.evaluate(() => window.__saidAt.find((t) => t >= window.__heardAt) - window.__heardAt)
+ok(gap >= 1000, `reply starts ${gap} ms after the answer, after showing it on screen (≥ 1000)`)
 ok(await page.evaluate(() => ['यह कब से हो रहा है?', 'एक से दस में, तकलीफ़ कितनी है?', 'कोई और तकलीफ़ भी है?', 'इसके लिए कौन सी दवाई ली है?'].every((q) => window.__said.includes(q))), 'every follow-up question was spoken aloud in full')
 ok((await bot()).includes('सात, seven'), 'symptom read-back (severity both ways) stays on screen')
 await page.evaluate(() => { window.__queue = [['haan', 0.9]] })
@@ -142,7 +142,7 @@ ok(true, 'saying yes again saves it')
 // A dose the medicine isn't sold in is asked about once
 await type('Metformin 5000 subah add karo')
 await page.waitForSelector('button:has-text("500 mg")')
-ok(!(await page.evaluate(() => window.__said.some((t) => t.includes('आपने कहा: Metformin 5000')))), 'typed answers are not said back')
+ok(!(await page.evaluate(() => window.__said.some((t) => t.includes('Metformin 5000 subah')))), 'typed answers are not repeated back')
 ok((await bot()).includes('आपने 5000 बोला'), 'unusual dose (5000 mg Metformin) triggers the strength question')
 await page.screenshot({ path: `${OUT}/12-dose-check-${scheme}.png` })
 await page.click('button:has-text("500 mg") >> nth=0')
@@ -268,7 +268,7 @@ ok(await page.evaluate(() => window.__said.includes('yah avaz ki janch hai.')), 
 await page.evaluate(() => { window.__queue = [['saans nahi aa rahi', 0.9]] })
 await mic()
 await page.waitForSelector('[role=alertdialog]')
-ok(!(await page.evaluate(() => window.__said.some((t) => t.includes('आपने कहा: saans')))), 'spoken red flag goes straight to the warning, no echo')
+ok(!(await page.evaluate(() => window.__said.some((t) => t.includes('saans nahi')))), 'spoken red flag goes straight to the warning, nothing said back first')
 await page.click('[role=alertdialog] button')
 
 // Voice self-test page

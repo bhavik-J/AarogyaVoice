@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import * as db from '../core/db'
 import { lev, lowConfidence, norm } from '../core/guards'
 import { ASK, FIELDS, LABEL, OPTIONAL, RETRY, medsFromText, parseField, type Field } from '../core/profile'
-import { canListen, echo, listen, READ_PAUSE_MS, setSpeakerState, speak, speakerState, stopSpeaking } from '../core/speech'
+import { canListen, listen, READ_PAUSE_MS, setSpeakerState, speak, speakerState, stopSpeaking } from '../core/speech'
 import { L, type Lang } from '../core/turn'
 import { MicIcon } from './Panels'
 
@@ -64,8 +64,7 @@ export function Welcome({ lang: chosen, setLang, onReady }: Props) {
         setListening(false)
         setHeard(text)
         // Say back what was heard (unclear hearing gets "please repeat" instead).
-        if (lowConfidence(conf)) await new Promise((r) => setTimeout(r, READ_PAUSE_MS))
-        else await echo(text, S.current.lang, S.current.stage === 'new' ? L(S.current.lang, ...ASK[FIELDS[S.current.field]]) : undefined)
+        await new Promise((r) => setTimeout(r, READ_PAUSE_MS)) // show what was heard; the reply says it back
         if (!alive.current) return
         if (lowConfidence(conf)) return failed(L(S.current.lang, 'Sorry, I did not catch that clearly.', 'माफ़ कीजिए, ठीक से सुनाई नहीं दिया।'))
         answer(text)
@@ -106,7 +105,9 @@ export function Welcome({ lang: chosen, setLang, onReady }: Props) {
       if (value === null) return failed(L(lang, 'Sorry, that did not look right.', 'माफ़ कीजिए, यह सही नहीं लगा।'))
       const next = { ...answers, [f]: value }
       setAnswers(next)
-      return nextField(field + 1, next)
+      // Implicit confirmation, before the next question: "ठीक है, उम्र: 64।"
+      const shown = value === 'None' ? L(lang, 'none', 'कोई नहीं') : f === 'height' ? `${value} cm` : f === 'weight' ? `${value} kg` : value
+      return nextField(field + 1, next, L(lang, `Okay, ${L('en', ...LABEL[f]).replace(/ \(.*\)/, '').toLowerCase()}: ${shown}.`, `ठीक है, ${L('hi', ...LABEL[f]).replace(/ \(.*\)/, '')}: ${shown}।`))
     }
     if (stage === 'review') {
       if (has(t, ['haan', 'han', 'ha', 'haa', 'ji', 'yes', 'sahi', 'theek', 'thik', 'ok', 'okay', 'correct', 'banao', 'save'])) return save(answers)
@@ -156,7 +157,7 @@ export function Welcome({ lang: chosen, setLang, onReady }: Props) {
     ask(L(S.current.lang, 'Please say your name, or tap it.', 'अपना नाम बोलिए, या उस पर टैप कीजिए।'))
   }
 
-  function nextField(i: number, ans: Partial<Record<Field, string>>) {
+  function nextField(i: number, ans: Partial<Record<Field, string>>, heardBack = '') {
     fails.current = 0
     setTyped('')
     setHeard('')
@@ -165,11 +166,11 @@ export function Welcome({ lang: chosen, setLang, onReady }: Props) {
       S.current.stage = 'review'
       const l = S.current.lang
       const summary = FIELDS.filter((f) => ans[f]).map((f) => `${L(l, ...LABEL[f])}: ${ans[f] === 'None' ? L(l, 'none', 'कोई नहीं') : ans[f]}`).join('। ')
-      return ask(`${summary}। ${L(l, 'Is this correct? Say "yes" to create your profile.', 'क्या यह सही है? प्रोफ़ाइल बनाने के लिए "हाँ" बोलिए।')}`)
+      return ask(`${heardBack} ${summary}। ${L(l, 'Is this correct? Say "yes" to create your profile.', 'क्या यह सही है? प्रोफ़ाइल बनाने के लिए "हाँ" बोलिए।')}`.trim())
     }
     setField(i)
     S.current.field = i
-    ask(L(S.current.lang, ...ASK[FIELDS[i]]))
+    ask(`${heardBack} ${L(S.current.lang, ...ASK[FIELDS[i]])}`.trim())
   }
 
   async function save(ans: Partial<Record<Field, string>>) {
