@@ -19,6 +19,7 @@ docker compose up --build
 Then open **http://localhost:3000** in **Chrome or Edge** (these have the best voice support) and allow the microphone.
 
 - **No keys needed.** Without a key the app runs in *basic voice mode*: built-in Hindi/English/Hinglish understanding covers every feature. The badge at the top says "AI key not set".
+- **Optional Wispr Flow speech-to-text:** set `WISPR_API_KEY` (from [platform.wisprflow.ai](https://platform.wisprflow.ai); API access is by approval from Wispr). The app then records each answer itself, ends it at your pause, and sends it (as 16 kHz WAV, through our server, which holds the key) to Wispr Flow, forcing Hindi or English and passing your medicine names so they're spelled right. A "🎙️ Wispr Flow" badge shows it's active. Without a key, or if Wispr can't be reached, Chrome's own recognition is used. Check the whole path with `node scripts/wispr-e2e.mjs` (fake microphone + stand-in Wispr).
 - **Optional AI mode:** copy `.env.example` to `.env` and set `ANTHROPIC_API_KEY`. Free-form speech is then understood by Claude (one short call per sentence). Safety checks, yes/no answers and every save stay on the device and work the same either way.
 - `http://localhost` counts as a secure page, so the microphone works there. A hosted copy needs HTTPS.
 
@@ -79,7 +80,7 @@ Each person also has a **My medicines** list (Medicines tab). Medicines they sav
 
 ## Privacy (accurate wording)
 
-Records are stored **only on this device** (IndexedDB, marked persistent so the browser doesn't clear it): no accounts and no cloud database. **Export** (a full backup including photos and report PDFs), **Restore backup** and **Delete all** are on the Timeline tab, and the app reminds you to back up if the last backup is over 30 days old. Speech is turned into text by the browser's speech service (in Chrome this is Google's). The app uses the phone's own fonts, so no font service sees your visit. In AI mode, only the sentence you just said (plus which question it answers, and up to 3 medicine names to choose between) is sent to be understood, and the server keeps nothing. Report PDFs are read on the device.
+Records are stored **only on this device** (IndexedDB, marked persistent so the browser doesn't clear it): no accounts and no cloud database. **Export** (a full backup including photos and report PDFs), **Restore backup** and **Delete all** are on the Timeline tab, and the app reminds you to back up if the last backup is over 30 days old. Speech is turned into text by Wispr Flow when its key is set (your recorded answer and your medicine names go to Wispr), otherwise by the browser's speech service (in Chrome this is Google's). The app uses the phone's own fonts, so no font service sees your visit. In AI mode, only the sentence you just said (plus which question it answers, and up to 3 medicine names to choose between) is sent to be understood, and the server keeps nothing. Report PDFs are read on the device.
 
 ## Project layout
 

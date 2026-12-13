@@ -9,6 +9,10 @@ const PORT = Number(process.env.PORT) || 3000
 const KEY = process.env.ANTHROPIC_API_KEY?.trim()
 const AI_ON = !!KEY && !KEY.startsWith('your-')
 const MODEL = process.env.AI_MODEL || 'claude-haiku-5-5'
+// Wispr Flow speech-to-text (https://api-docs.wisprflow.ai). Off without a key: the browser's recognition is used instead.
+const WISPR_KEY = process.env.WISPR_API_KEY?.trim()
+const STT_ON = !!WISPR_KEY && !WISPR_KEY.startsWith('your-')
+const WISPR_URL = process.env.WISPR_URL || 'https://platform-api.wisprflow.ai/api/v1/dash/api'
 const DIST = resolve('dist')
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css',
@@ -93,6 +97,38 @@ async function turn(req, res) {
 const gzipped = new Map() // compressed once per file while the server runs
 
 /** The voice self-test page (/?voicetest) reports here; printed to this console only, never stored. Local only. */
+/** One recorded answer (base64 16 kHz WAV) → text, through Wispr Flow. The key never reaches the browser. */
+async function stt(req, res) {
+  if (!STT_ON) return json(res, 503, { error: 'stt_not_set' })
+  if (!allowed(req)) return json(res, 429, { error: 'too_many_requests' })
+  let input
+  try { input = JSON.parse(await readBody(req, 2_000_000)) } catch { return json(res, 400, { error: 'bad_request' }) } // ~15 s of audio
+  const audio = typeof input?.audio === 'string' ? input.audio : ''
+  if (!audio || !/^[A-Za-z0-9+/]+={0,2}$/.test(audio)) return json(res, 400, { error: 'no_audio' })
+  const body = {
+    audio,
+    language: ['hi', 'en'].includes(input.language) ? [input.language] : undefined, // one language = forced, more accurate
+    context: {
+      app: { type: 'ai', name: 'AarogyaVoice' },
+      // the person's own medicine names, so Wispr spells them right
+      dictionary_context: Array.isArray(input.dictionary) ? input.dictionary.filter((w) => typeof w === 'string' && w.length <= 60).slice(0, 100) : [],
+    },
+  }
+  try {
+    const r = await fetch(WISPR_URL, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${WISPR_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(15000),
+    })
+    if (!r.ok) return json(res, 502, { error: 'stt_error', status: r.status })
+    const j = await r.json()
+    json(res, 200, { text: typeof j.text === 'string' ? j.text.slice(0, 1000) : '', language: j.detected_language })
+  } catch {
+    json(res, 502, { error: 'stt_unavailable' })
+  }
+}
+
 async function voiceTest(req, res) {
   // Only from this computer directly: a request passed on by a reverse proxy carries X-Forwarded-For.
   if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress) || req.headers['x-forwarded-for']) return json(res, 403, { error: 'local_only' })
@@ -139,9 +175,10 @@ const SECURITY_HEADERS = {
 
 createServer((req, res) => {
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v)
-  if (req.url === '/api/health') return json(res, 200, { ok: true, ai: AI_ON })
+  if (req.url === '/api/health') return json(res, 200, { ok: true, ai: AI_ON, stt: STT_ON })
+  if (req.url === '/api/stt' && req.method === 'POST') return stt(req, res)
   if (req.url === '/api/turn' && req.method === 'POST') return turn(req, res)
   if (req.url === '/api/voicetest' && req.method === 'POST') return voiceTest(req, res)
   if (req.method === 'GET' || req.method === 'HEAD') return serveStatic(req, res)
   json(res, 405, { error: 'method_not_allowed' })
-}).listen(PORT, () => console.log(`AarogyaVoice on http://localhost:${PORT} (AI ${AI_ON ? 'on' : 'off: basic voice mode'})`))
+}).listen(PORT, () => console.log(`AarogyaVoice on http://localhost:${PORT} (AI ${AI_ON ? 'on' : 'off: basic voice mode'}; speech-to-text: ${STT_ON ? 'Wispr Flow' : 'browser'})`))

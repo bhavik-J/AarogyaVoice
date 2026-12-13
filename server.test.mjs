@@ -1,6 +1,6 @@
 // Starts the real server.js on a spare port and checks its safety rules. Run with `npm test`.
 import { spawn } from 'node:child_process'
-import { request } from 'node:http'
+import { createServer, request } from 'node:http'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 const PORT = 3000 + Math.floor(Math.random() * 1000) + 1000
@@ -22,6 +22,11 @@ afterAll(() => server?.kill())
 const post = (path, body, headers = {}) => fetch(base + path, { method: 'POST', body, headers })
 
 describe('server.js', () => {
+  it('without a Wispr key, speech-to-text is off and the browser is used', async () => {
+    expect((await (await fetch(base + '/api/health')).json()).stt).toBe(false)
+    expect((await post('/api/stt', '{"audio":"UklGRg=="}')).status).toBe(503)
+  })
+
   it('sends security headers', async () => {
     const r = await fetch(base + '/api/health')
     expect(r.headers.get('content-security-policy')).toContain("frame-ancestors 'none'")
@@ -65,5 +70,46 @@ describe('server.js', () => {
     for (let i = 0; i < 31; i++) codes.push((await post('/api/turn', '{"text":""}', { 'X-Forwarded-For': `1.2.3.${i}` })).status)
     expect(codes.slice(0, 30).every((c) => c === 400)).toBe(true) // allowed through, then rejected as empty
     expect(codes[30]).toBe(429)
+  })
+})
+
+describe('server.js with Wispr Flow', () => {
+  const port = PORT + 1, mockPort = PORT + 2
+  let wisprServer, mock, seen
+  beforeAll(async () => {
+    // Stand-in for Wispr's API: records what our server sends and answers like the real one.
+    mock = createServer((req, res) => {
+      let body = ''
+      req.setEncoding('utf8')
+      req.on('data', (c) => { body += c })
+      req.on('end', () => {
+        seen = { auth: req.headers.authorization, body: JSON.parse(body) }
+        res.writeHead(200, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify({ id: 'x', text: 'पेट में दर्द है', detected_language: 'hi', total_time: 300 }))
+      })
+    }).listen(mockPort)
+    wisprServer = spawn('node', ['server.js'], { env: { ...process.env, PORT: String(port), WISPR_API_KEY: 'wispr-test-key', WISPR_URL: `http://127.0.0.1:${mockPort}/api`, ANTHROPIC_API_KEY: '' } })
+    await new Promise((ok) => wisprServer.stdout.on('data', (d) => String(d).includes('AarogyaVoice on') && ok()))
+  })
+  afterAll(() => { wisprServer?.kill(); mock?.close() })
+  const wpost = (body) => fetch(`http://127.0.0.1:${port}/api/stt`, { method: 'POST', body: JSON.stringify(body) })
+
+  it('reports Wispr as the speech engine', async () => {
+    expect((await (await fetch(`http://127.0.0.1:${port}/api/health`)).json()).stt).toBe(true)
+  })
+
+  it('forwards a recording to Wispr with the key, the language and the medicine names', async () => {
+    const r = await wpost({ audio: 'UklGRiQAAABXQVZF', language: 'hi', dictionary: ['Metformin', 'Telma', 42, 'x'.repeat(80)] })
+    expect(r.status).toBe(200)
+    expect(await r.json()).toEqual({ text: 'पेट में दर्द है', language: 'hi' })
+    expect(seen.auth).toBe('Bearer wispr-test-key')
+    expect(seen.body).toMatchObject({ audio: 'UklGRiQAAABXQVZF', language: ['hi'], context: { app: { type: 'ai' }, dictionary_context: ['Metformin', 'Telma'] } })
+  })
+
+  it('refuses anything that is not base64 audio, without calling Wispr', async () => {
+    seen = undefined
+    expect((await wpost({ audio: '' })).status).toBe(400)
+    expect((await wpost({ audio: '<script>' })).status).toBe(400)
+    expect(seen).toBeUndefined()
   })
 })

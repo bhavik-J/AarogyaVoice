@@ -1,5 +1,6 @@
 // Browser speech: SpeechRecognition (speech → text, with confidence) and speechSynthesis (text → speech).
 import { translit } from './guards'
+import { listenWispr } from './wispr'
 import type { Lang } from './turn'
 
 const SR: any = typeof window !== 'undefined' && ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition)
@@ -18,8 +19,20 @@ const SILENCE_MS = 8000
 /** After the user speaks, their words stay on screen this long before the app answers. */
 export const READ_PAUSE_MS = 1000
 
-/** Listens for one utterance. Exactly one of onFinal / onSilence / onError fires. Returns a stop function. */
-export function listen(lang: Lang, h: ListenHandlers): () => void {
+/** Who turns speech into text: Wispr Flow when the server has its key, otherwise the browser (Google in Chrome). */
+let engine: 'browser' | 'wispr' = 'browser'
+export const setSpeechEngine = (e: 'browser' | 'wispr') => { engine = e }
+export const speechEngine = () => engine
+
+/**
+ * Listens for one utterance. Exactly one of onFinal / onSilence / onError fires. Returns a stop function.
+ * `hints`: names the engine should spell right (the person's medicines), used by Wispr Flow.
+ */
+export function listen(lang: Lang, h: ListenHandlers, hints: string[] = []): () => void {
+  if (engine === 'wispr' && typeof navigator.mediaDevices?.getUserMedia === 'function') {
+    // If Wispr can't be reached, fall back to the browser for the rest of the session.
+    return listenWispr(lang, { ...h, onError: (e) => { if (e === 'wispr') engine = 'browser'; h.onError(e) } }, hints)
+  }
   const r = new SR()
   r.lang = code(lang)
   r.interimResults = true

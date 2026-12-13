@@ -6,8 +6,9 @@ import { parseRules, type Ctx, type Intent, type Parsed, type TimeSlot } from '.
 const INTENTS: Intent[] = ['symptom', 'medicine', 'report', 'history', 'undo', 'confirm', 'deny', 'unclear']
 const SLOTS: TimeSlot[] = ['morning', 'afternoon', 'evening', 'night']
 
-export async function checkAI(): Promise<boolean> {
-  try { return !!(await (await fetch('/api/health')).json()).ai } catch { return false }
+/** What the server offers: AI understanding (Claude) and Wispr Flow speech-to-text, each only if its key is set. */
+export async function checkServer(): Promise<{ ai: boolean; stt: boolean }> {
+  try { const j = await (await fetch('/api/health')).json(); return { ai: !!j.ai, stt: !!j.stt } } catch { return { ai: false, stt: false } }
 }
 
 /** AI output is untrusted: keep only known intents and well-formed slots, and re-check medicine names locally. */
