@@ -114,7 +114,13 @@ Seeded on first run with the demo patient (64, diabetic, 2 medicines, 2 lab repo
 | Speed | Directory parsed in slices after a profile opens; medicine search deferred and memoised; timeline memoised |
 | Accessibility | Native modal dialogs with focus; reminder never auto-closes; Upload/Restore keyboard-reachable; `<html lang>` follows the language; focus moves to each first-run step's heading; tabs are buttons with `aria-pressed`; live regions only on the status and reply; persistent toast; visible input borders; reflow at 200% / 320px |
 
-## Speech-to-text: Wispr Flow (optional)
+## Speech-to-text: Sarvam (optional, preferred)
+- `SARVAM_API_KEY` set on the server → `/api/health` reports `stt: true, sttName: "Sarvam"`. Recording, pause detection and `/api/stt` input checks are the same as for Wispr Flow below.
+- `/api/stt` decodes the base64 and posts it as multipart form data to `https://api.sarvam.ai/speech-to-text` with header `api-subscription-key: <key>`, `file` (WAV), `model=saaras:v4`, `language_code=hi-IN|en-IN` (`unknown` if not given), `mode=codemix` for Hindi (Devanagari + English words in English) or `transcribe` for English, and `keyterms` = the person's medicine names as a JSON array (≤ 50). Only `transcript` and `language_code` come back.
+- No confidence or alternatives, and the same fallback to the browser on any failure. The server logs the status code (403 = wrong key, 429 = quota).
+- If both keys are set, Sarvam is used. Test: `server.test.mjs` (stand-in Sarvam: key, file, model, language, mode, hints).
+
+## Speech-to-text: Wispr Flow (optional, when no Sarvam key)
 - `WISPR_API_KEY` set on the server → `/api/health` reports `stt: true` → the app records with `getUserMedia` (`src/core/wispr.ts`), detects the end of an answer (1.2 s pause after speech; 8 s with no speech = silence; 15 s maximum), downsamples to 16 kHz mono 16-bit WAV, and posts it base64-encoded to `/api/stt`.
 - `/api/stt` (server.js) checks the base64, shares the 30/min/IP limit, and forwards to `https://platform-api.wisprflow.ai/api/v1/dash/api` with `Authorization: Bearer <key>`, `language: ["hi"|"en"]` (forced, more accurate) and `context.dictionary_context` = the person's medicine names (≤ 100). Only `text` and `detected_language` come back.
 - Wispr returns no confidence or alternatives, so the confidence gate treats it as unknown and the best-of-3 pick sees one guess.

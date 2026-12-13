@@ -6,5 +6,7 @@ services:
     environment:
       # Optional. Leave empty to run in basic voice mode. Put the key in a .env file next to this one.
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - SARVAM_API_KEY=${SARVAM_API_KEY:-}
       - WISPR_API_KEY=${WISPR_API_KEY:-}
     restart: unless-stopped

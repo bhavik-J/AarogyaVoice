@@ -27,7 +27,7 @@ const mock = createServer((req, res) => {
     res.end(JSON.stringify({ text: 'pet mein dard hai', detected_language: 'hi' }))
   })
 }).listen(3999)
-const server = spawn('node', ['server.js'], { env: { ...process.env, PORT: '3998', WISPR_API_KEY: 'test', WISPR_URL: 'http://127.0.0.1:3999/api', ANTHROPIC_API_KEY: '' } })
+const server = spawn('node', ['server.js'], { env: { ...process.env, PORT: '3998', WISPR_API_KEY: 'test', SARVAM_API_KEY: '', WISPR_URL: 'http://127.0.0.1:3999/api', ANTHROPIC_API_KEY: '' } })
 await new Promise((ok) => server.stdout.on('data', (d) => String(d).includes('Wispr Flow') && ok()))
 
 const ok = (cond, msg) => { if (!cond) throw new Error('FAIL: ' + msg); console.log('✓', msg) }

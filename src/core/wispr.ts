@@ -1,9 +1,9 @@
-// Speech → text with Wispr Flow (https://api-docs.wisprflow.ai): the browser records one utterance itself,
+// Speech → text through our server (Sarvam or Wispr Flow): the browser records one utterance itself,
 // ends it when the person pauses, and sends it as 16 kHz WAV to our server, which adds the API key.
 import type { ListenHandlers } from './speech'
 import type { Lang } from './turn'
 
-/** Averages samples down to `to` Hz (Wispr wants 16 kHz; microphones record at 44.1 or 48 kHz). */
+/** Averages samples down to `to` Hz (both engines want 16 kHz; microphones record at 44.1 or 48 kHz). */
 export function downsample(input: Float32Array, from: number, to = 16000): Float32Array {
   if (from <= to) return input
   const ratio = from / to
@@ -66,7 +66,7 @@ export function listenWispr(lang: Lang, h: ListenHandlers, hints: string[] = [])
       const text = String((await r.json()).text ?? '').trim()
       if (!stopped) settle(() => (text ? h.onFinal(text, 0, [text]) : h.onSilence())) // 0 = confidence unknown
     } catch {
-      if (!stopped) settle(() => h.onError('wispr'))
+      if (!stopped) settle(() => h.onError('server'))
     }
   }
 

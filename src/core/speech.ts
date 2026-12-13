@@ -19,19 +19,19 @@ const SILENCE_MS = 8000
 /** After the user speaks, their words stay on screen this long before the app answers. */
 export const READ_PAUSE_MS = 1000
 
-/** Who turns speech into text: Wispr Flow when the server has its key, otherwise the browser (Google in Chrome). */
-let engine: 'browser' | 'wispr' = 'browser'
-export const setSpeechEngine = (e: 'browser' | 'wispr') => { engine = e }
+/** Who turns speech into text: the server's engine (Sarvam or Wispr Flow) when it has a key, otherwise the browser (Google in Chrome). */
+let engine: 'browser' | 'server' = 'browser'
+export const setSpeechEngine = (e: 'browser' | 'server') => { engine = e }
 export const speechEngine = () => engine
 
 /**
  * Listens for one utterance. Exactly one of onFinal / onSilence / onError fires. Returns a stop function.
- * `hints`: names the engine should spell right (the person's medicines), used by Wispr Flow.
+ * `hints`: names the engine should spell right (the person's medicines), used by the server's engine.
  */
 export function listen(lang: Lang, h: ListenHandlers, hints: string[] = []): () => void {
-  if (engine === 'wispr' && typeof navigator.mediaDevices?.getUserMedia === 'function') {
-    // If Wispr can't be reached, fall back to the browser for the rest of the session.
-    return listenWispr(lang, { ...h, onError: (e) => { if (e === 'wispr') engine = 'browser'; h.onError(e) } }, hints)
+  if (engine === 'server' && typeof navigator.mediaDevices?.getUserMedia === 'function') {
+    // If it can't be reached, fall back to the browser for the rest of the session.
+    return listenWispr(lang, { ...h, onError: (e) => { if (e === 'server') engine = 'browser'; h.onError(e) } }, hints)
   }
   const r = new SR()
   r.lang = code(lang)

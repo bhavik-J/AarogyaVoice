@@ -88,14 +88,14 @@ describe('server.js with Wispr Flow', () => {
         res.end(JSON.stringify({ id: 'x', text: 'पेट में दर्द है', detected_language: 'hi', total_time: 300 }))
       })
     }).listen(mockPort)
-    wisprServer = spawn('node', ['server.js'], { env: { ...process.env, PORT: String(port), WISPR_API_KEY: 'wispr-test-key', WISPR_URL: `http://127.0.0.1:${mockPort}/api`, ANTHROPIC_API_KEY: '' } })
+    wisprServer = spawn('node', ['server.js'], { env: { ...process.env, PORT: String(port), WISPR_API_KEY: 'wispr-test-key', WISPR_URL: `http://127.0.0.1:${mockPort}/api`, SARVAM_API_KEY: '', ANTHROPIC_API_KEY: '' } })
     await new Promise((ok) => wisprServer.stdout.on('data', (d) => String(d).includes('AarogyaVoice on') && ok()))
   })
   afterAll(() => { wisprServer?.kill(); mock?.close() })
   const wpost = (body) => fetch(`http://127.0.0.1:${port}/api/stt`, { method: 'POST', body: JSON.stringify(body) })
 
   it('reports Wispr as the speech engine', async () => {
-    expect((await (await fetch(`http://127.0.0.1:${port}/api/health`)).json()).stt).toBe(true)
+    expect(await (await fetch(`http://127.0.0.1:${port}/api/health`)).json()).toMatchObject({ stt: true, sttName: 'Wispr Flow' })
   })
 
   it('forwards a recording to Wispr with the key, the language and the medicine names', async () => {
@@ -111,5 +111,84 @@ describe('server.js with Wispr Flow', () => {
     expect((await wpost({ audio: '' })).status).toBe(400)
     expect((await wpost({ audio: '<script>' })).status).toBe(400)
     expect(seen).toBeUndefined()
+  })
+})
+
+describe('server.js with Sarvam', () => {
+  const port = PORT + 5, mockPort = PORT + 6
+  let srv, mock, seen
+  beforeAll(async () => {
+    // Stand-in for Sarvam's API: records the multipart form our server sends and answers like the real one.
+    mock = createServer((req, res) => {
+      const parts = []
+      req.on('data', (c) => parts.push(c))
+      req.on('end', () => {
+        seen = { key: req.headers['api-subscription-key'], type: req.headers['content-type'], body: Buffer.concat(parts).toString('latin1') }
+        res.writeHead(200, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify({ request_id: 'x', transcript: 'पेट में दर्द है', language_code: 'hi-IN' }))
+      })
+    }).listen(mockPort)
+    // both keys set: Sarvam wins
+    srv = spawn('node', ['server.js'], { env: { ...process.env, PORT: String(port), SARVAM_API_KEY: 'sarvam-test-key', SARVAM_URL: `http://127.0.0.1:${mockPort}/speech-to-text`, WISPR_API_KEY: 'wispr-test-key', WISPR_URL: 'http://127.0.0.1:1/never', ANTHROPIC_API_KEY: '' } })
+    await new Promise((ok) => srv.stdout.on('data', (d) => String(d).includes('AarogyaVoice on') && ok()))
+  })
+  afterAll(() => { srv?.kill(); mock?.close() })
+  const spost = (body) => fetch(`http://127.0.0.1:${port}/api/stt`, { method: 'POST', body: JSON.stringify(body) })
+  const field = (name) => seen.body.match(new RegExp(`name="${name}"\\r\\n\\r\\n([^\\r]*)`))?.[1]
+
+  it('reports Sarvam as the speech engine', async () => {
+    expect(await (await fetch(`http://127.0.0.1:${port}/api/health`)).json()).toMatchObject({ stt: true, sttName: 'Sarvam' })
+  })
+
+  it('sends the recording to Sarvam as a WAV file with the key, the language and the medicine names', async () => {
+    const r = await spost({ audio: 'UklGRiQAAABXQVZF', language: 'hi', dictionary: ['Metformin', 'Telma', 42, 'x'.repeat(80)] })
+    expect(r.status).toBe(200)
+    expect(await r.json()).toEqual({ text: 'पेट में दर्द है', language: 'hi' })
+    expect(seen.key).toBe('sarvam-test-key')
+    expect(seen.type).toMatch(/^multipart\/form-data/)
+    expect(seen.body).toContain('name="file"; filename="answer.wav"')
+    expect(seen.body).toContain('RIFF$\0\0\0WAVE') // the decoded audio bytes, not base64
+    expect(field('model')).toBe('saaras:v4')
+    expect(field('language_code')).toBe('hi-IN')
+    expect(field('mode')).toBe('codemix')
+    expect(field('keyterms')).toBe('["Metformin","Telma"]')
+  })
+
+  it('English answers are transcribed as English', async () => {
+    await spost({ audio: 'UklGRiQAAABXQVZF', language: 'en' })
+    expect(field('language_code')).toBe('en-IN')
+    expect(field('mode')).toBe('transcribe')
+    expect(field('keyterms')).toBeUndefined()
+  })
+})
+
+describe('server.js with Gemini', () => {
+  const port = PORT + 3, mockPort = PORT + 4
+  let srv, mock, seen
+  beforeAll(async () => {
+    // Stand-in for Google's Gemini API: records the request and answers like the real one.
+    mock = createServer((req, res) => {
+      let body = ''
+      req.setEncoding('utf8')
+      req.on('data', (c) => { body += c })
+      req.on('end', () => {
+        seen = { url: req.url, key: req.headers['x-goog-api-key'], body: JSON.parse(body) }
+        res.writeHead(200, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"intent":"symptom","slots":{"complaint":"pet dard"},"red_flag":false}' }] } }] }))
+      })
+    }).listen(mockPort)
+    srv = spawn('node', ['server.js'], { env: { ...process.env, PORT: String(port), GEMINI_API_KEY: 'gem-test-key', GEMINI_URL: `http://127.0.0.1:${mockPort}`, ANTHROPIC_API_KEY: '', AI_MODEL: '' } })
+    await new Promise((ok) => srv.stdout.on('data', (d) => String(d).includes('AarogyaVoice on') && ok()))
+  })
+  afterAll(() => { srv?.kill(); mock?.close() })
+
+  it('uses Gemini when only the Google key is set', async () => {
+    expect((await (await fetch(`http://127.0.0.1:${port}/api/health`)).json()).ai).toBe(true)
+    const r = await fetch(`http://127.0.0.1:${port}/api/turn`, { method: 'POST', body: JSON.stringify({ text: 'pet mein dard hai' }) })
+    expect(r.status).toBe(200)
+    expect(await r.json()).toEqual({ intent: 'symptom', slots: { complaint: 'pet dard' }, red_flag: false })
+    expect(seen.url).toBe('/models/gemini-3.5-flash-lite:generateContent')
+    expect(seen.key).toBe('gem-test-key')
+    expect(seen.body.contents[0].parts[0].text).toContain('pet mein dard hai')
   })
 })

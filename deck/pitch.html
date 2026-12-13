@@ -37,7 +37,7 @@
     <p style="font-size:34px;margin:0 0 30px">One conversation. Your entire healthcare journey.</p>
     <p class="muted">A voice-first health records helper for Indian patients, in Hindi, English and Hinglish.<br>
     Speak your symptoms, medicines and questions. Get a doctor-ready summary, spoken dose reminders and plain-language lab reports, all kept privately on your phone.</p>
-    <p style="font-size:22px;margin:0 0 18px"><b>Voice powered by Wispr Flow</b>: speech-to-text built for Hindi, Hinglish and Indian accents.</p>
+    <p style="font-size:22px;margin:0 0 18px"><b>Voice powered by Sarvam</b>: speech-to-text built for Hindi, Hinglish and Indian accents.</p>
     <p class="muted" style="font-size:19px">Build for Bharat · Scaler HackOS × Wispr Flow · Round 2 prototype</p>
   </div>
   <div class="foot"><span>Supports patients. Does not diagnose or replace doctors.</span><span>1</span></div>
@@ -81,7 +81,7 @@
     <div>
       <ul>
         <li><b>Voice removes the literacy and typing barrier</b> for elderly users. Speaking Hinglish is natural; filling in forms is not.</li>
-        <li><b>Built for Indian speech:</b> Wispr Flow turns Hindi and Hinglish speech into text, with the person's own medicine names as spelling hints. Misheard names are still caught ("metformeen" → Metformin).</li>
+        <li><b>Built for Indian speech:</b> Sarvam turns Hindi and Hinglish speech into text, with the person's own medicine names as spelling hints. Misheard names are still caught ("metformeen" → Metformin).</li>
         <li><b>Confirm before every save:</b> read-back, numbers in Hindi and English words, "galat hai" undoes.</li>
         <li><b>Says back what it understood:</b> "ठीक है, तो यह दो दिन से हो रहा है", then the next question, so a mishearing is caught at once.</li>
         <li><b>Works on any phone's voice:</b> if no Hindi voice is installed, it still reads the whole line aloud with the phone's own voice.</li>
@@ -119,7 +119,7 @@
   <h2>What it depends on, and what if that changes</h2>
   <table>
     <tr><th style="width:24%">Dependency</th><th style="width:30%">Used for</th><th>If it gets costly or stops working</th></tr>
-    <tr><td><b>Wispr Flow API</b> (primary speech-to-text)</td><td>Each spoken answer → text, Hindi or English forced, medicine names as hints; the key stays on our server</td><td>Usage-based pricing, rate-limited per user. If it is slow, down or too costly, the app switches automatically to the browser's recognition, mid-conversation.</td></tr>
+    <tr><td><b>Sarvam API</b> (primary speech-to-text)</td><td>Each spoken answer → text, Hindi or English forced, medicine names as hints; the key stays on our server</td><td>Usage-based pricing, rate-limited per user. If it is slow, down or too costly, the app switches automatically to the browser's recognition, mid-conversation.</td></tr>
     <tr><td>Browser speech (Chrome / Edge Web Speech API; voices installed on the phone)</td><td>Fallback speech-to-text; text to speech for every reply</td><td>Free. Typing and tapping cover every flow; a text-only mode covers phones with no working voice.</td></tr>
     <tr><td>Claude API (Haiku-class), optional</td><td>Understanding free-form Hinglish: one sentence per call</td><td>Not required: built-in Hindi/English rules handle every feature (that is how judges run it). Swappable model; low cost (one sentence, no history).</td></tr>
     <tr><td>pdf.js (open source)</td><td>Reading lab report PDFs on the phone</td><td>Open source, runs on the device, no cost.</td></tr>
@@ -133,7 +133,7 @@
   <div class="grid">
     <div>
       <ul>
-        <li><b>One voice turn:</b> record until the pause → Wispr Flow speech-to-text → safety checks → understanding → say back what was understood + the next question → saved only after "haan".</li>
+        <li><b>One voice turn:</b> record until the pause → Sarvam speech-to-text → safety checks → understanding → say back what was understood + the next question → saved only after "haan".</li>
         <li><b>Built-in understanding</b> of Hindi, English and Hinglish (Devanagari or Latin script) runs on the phone, so every feature works with no AI key and no internet AI.</li>
         <li><b>Optional AI</b> (Claude) understands free-form speech better: one short call per sentence; its answer is checked before use.</li>
         <li><b>Always on the phone, never left to AI:</b> red-flag stop, yes/no, numbers, medicine-name matching, report ranges, reminders, undo.</li>
@@ -143,7 +143,7 @@
       <h3>Stack</h3>
       <ul>
         <li>React web app (installable, phone-first)</li>
-        <li>Speech-to-text: Wispr Flow API, browser Web Speech as fallback</li>
+        <li>Speech-to-text: Sarvam API, browser Web Speech as fallback</li>
         <li>On-device storage: IndexedDB, one database per person</li>
         <li>Lab PDFs read on the device (pdf.js)</li>
         <li>Tiny Node server: serves the app and the optional AI call; no database, no logs</li>
@@ -164,7 +164,7 @@
     </div>
     <div class="card">
       <h3>Leaves the phone (briefly)</h3>
-      <ul><li>The recorded answer goes to Wispr Flow (or, as fallback, the browser's speech service) to become text, with medicine names as spelling hints</li><li>In AI mode, only the sentence just spoken goes to the AI to be understood; nothing is stored</li><li>The AI never sees the user's records</li></ul>
+      <ul><li>The recorded answer goes to Sarvam (or, as fallback, the browser's speech service) to become text, with medicine names as spelling hints</li><li>In AI mode, only the sentence just spoken goes to the AI to be understood; nothing is stored</li><li>The AI never sees the user's records</li></ul>
     </div>
   </div>
   <p style="margin-top:26px">We do <b>not</b> claim "nothing ever leaves your phone". The accurate claim: <b>your records stay on your device, and only the sentence you just said is sent to be understood.</b></p>
@@ -200,13 +200,13 @@
   <h2>Risks, and what the prototype already does</h2>
   <table>
     <tr><th style="width:32%">Risk</th><th>Mitigation</th></tr>
-    <tr><td>Mishearing a medicine or dose</td><td>Sound-alike match against ~178,000 Indian medicine names, the user's own list first; Wispr Flow gets their medicine names as hints; "Metformin ya Metoprolol?"; numbers read back both ways; save only on "haan"; one-step undo.</td></tr>
+    <tr><td>Mishearing a medicine or dose</td><td>Sound-alike match against ~178,000 Indian medicine names, the user's own list first; Sarvam gets their medicine names as hints; "Metformin ya Metoprolol?"; numbers read back both ways; save only on "haan"; one-step undo.</td></tr>
     <tr><td>Being taken as medical advice</td><td>No-diagnosis rule in code and in the AI prompt; every report explanation ends with "apne doctor se baat karein"; red-flag stop to 112.</td></tr>
     <tr><td>Losing the phone means losing the records</td><td>Export today; encrypted backup to the user's own storage next.</td></tr>
     <tr><td>Voice support varies by browser and phone</td><td>Typing and tapping work everywhere; if the phone has no Hindi voice, a backup voice reads the whole line; Chrome on Android is the main target.</td></tr>
-    <tr><td>Wispr Flow or AI cost / outage</td><td>Automatic fallback to the browser's speech recognition; built-in rules mode without AI; provider-independent JSON contract.</td></tr>
+    <tr><td>Sarvam or AI cost / outage</td><td>Automatic fallback to the browser's speech recognition; built-in rules mode without AI; provider-independent JSON contract.</td></tr>
   </table>
-  <p class="muted" style="font-size:17px;margin-top:12px">Working today: all 4 features, Wispr Flow speech-to-text with automatic fallback, answers said back, ~178k-medicine directory, profiles per family member, red-flag stop, undo, backups, offline, Docker start, 100+ automated checks.</p>
+  <p class="muted" style="font-size:17px;margin-top:12px">Working today: all 4 features, Sarvam speech-to-text with automatic fallback, answers said back, ~178k-medicine directory, profiles per family member, red-flag stop, undo, backups, offline, Docker start, 100+ automated checks.</p>
   <div class="foot"><span>github.com/bhavik-J/AarogyaVoice · docker compose up → localhost:3000</span><span>10</span></div>
 </section>
 

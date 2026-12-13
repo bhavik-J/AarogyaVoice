@@ -59,8 +59,9 @@ export default function App() {
 
   const refresh = async () => { const d = await db.loadAll(); setLearned(d.vocab); setData(d); return d }
   const [dirSize, setDirSize] = useState(0)
-  const [wispr, setWispr] = useState(false)
-  useEffect(() => { checkServer().then(({ ai, stt }) => { setAi(ai); setWispr(stt); setSpeechEngine(stt ? 'wispr' : 'browser') }) }, [])
+  const [stt, setStt] = useState('') // name of the server's speech-to-text engine, '' = browser
+  const sttName = useRef('') // kept for the "couldn't reach it" message after the switch to the browser
+  useEffect(() => { checkServer().then(({ ai, stt }) => { setAi(ai); setStt(stt); sttName.current = stt; setSpeechEngine(stt ? 'server' : 'browser') }) }, [])
   useEffect(() => { document.documentElement.lang = lang }, [lang]) // screen readers pronounce the chosen language
   // Anything that fails outside a screen (a save, a refresh) shows a calm message instead of silently stopping.
   useEffect(() => {
@@ -114,11 +115,11 @@ export default function App() {
       onError: (e) => {
         stopListening.current = null
         setMode(restMode())
-        if (e === 'wispr') setWispr(false) // speech.listen() already switched to the browser engine
+        if (e === 'server') setStt('') // speech.listen() already switched to the browser engine
         setBot(e === 'not-allowed' || e === 'service-not-allowed'
           ? L(lang, 'Microphone permission is off. Please allow it, or type below.', 'माइक की अनुमति बंद है। अनुमति दीजिए या नीचे लिखिए।')
-          : e === 'wispr'
-            ? L(lang, "Couldn't reach Wispr Flow, so I switched to the browser's speech recognition. Please say it again.", 'Wispr Flow से जुड़ नहीं पाई, इसलिए ब्राउज़र की आवाज़-पहचान पर बदल दिया। कृपया दोबारा बोलिए।')
+          : e === 'server'
+            ? L(lang, `Couldn't reach ${sttName.current}, so I switched to the browser's speech recognition. Please say it again.`, `${sttName.current} से जुड़ नहीं पाई, इसलिए ब्राउज़र की आवाज़-पहचान पर बदल दिया। कृपया दोबारा बोलिए।`)
             : L(lang, 'Voice is not working right now. Please type below.', 'आवाज़ अभी काम नहीं कर रही। नीचे लिखिए।'))
       },
     }, [...(S.current.data?.medicines ?? []), ...(S.current.data?.vocab ?? [])].map((m) => m.name)) // spell these right
@@ -501,8 +502,8 @@ export default function App() {
           <p>{L(lang, 'One conversation. Your entire healthcare journey.', 'एक बातचीत। आपकी पूरी सेहत का सफ़र।')}</p>
         </div>
         <div className="row">
-          {wispr && speechEngine() === 'wispr' && <span className="badge on" title="Speech to text by Wispr Flow">🎙️ Wispr Flow</span>}
-          <span className={`badge ${ai ? 'on' : ''}`} title={ai ? '' : 'Set ANTHROPIC_API_KEY to enable AI understanding'}>
+          {stt && speechEngine() === 'server' && <span className="badge on" title={`Speech to text by ${stt}`}>🎙️ {stt}</span>}
+          <span className={`badge ${ai ? 'on' : ''}`} title={ai ? '' : 'Set ANTHROPIC_API_KEY or GEMINI_API_KEY to enable AI understanding'}>
             {ai ? L(lang, 'AI on', 'AI चालू') : L(lang, 'AI key not set: basic voice mode', 'AI key नहीं: बेसिक वॉइस मोड')}
           </span>
           <button className="btn" onClick={switchUser}>👤 {data.profile?.name || L(lang, 'Profile', 'प्रोफ़ाइल')} · {L(lang, 'Switch', 'बदलें')}</button>

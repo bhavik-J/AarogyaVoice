@@ -6,12 +6,22 @@ import { extname, join, normalize, resolve, sep } from 'node:path'
 import { gzipSync } from 'node:zlib'
 
 const PORT = Number(process.env.PORT) || 3000
-const KEY = process.env.ANTHROPIC_API_KEY?.trim()
-const AI_ON = !!KEY && !KEY.startsWith('your-')
-const MODEL = process.env.AI_MODEL || 'claude-haiku-5-5'
-// Wispr Flow speech-to-text (https://api-docs.wisprflow.ai). Off without a key: the browser's recognition is used instead.
-const WISPR_KEY = process.env.WISPR_API_KEY?.trim()
-const STT_ON = !!WISPR_KEY && !WISPR_KEY.startsWith('your-')
+const real = (k) => (k?.trim() && !k.trim().startsWith('your-') ? k.trim() : '')
+// Claude if its key is set, otherwise Google Gemini (key from aistudio.google.com).
+const KEY = real(process.env.ANTHROPIC_API_KEY)
+const GEMINI_KEY = KEY ? '' : real(process.env.GEMINI_API_KEY)
+const AI_ON = !!(KEY || GEMINI_KEY)
+const AI_NAME = KEY ? 'Claude' : 'Gemini'
+const MODEL = process.env.AI_MODEL || (KEY ? 'claude-haiku-5-5' : 'gemini-3.5-flash-lite')
+const GEMINI_URL = process.env.GEMINI_URL || 'https://generativelanguage.googleapis.com/v1beta'
+// Speech-to-text: Sarvam (https://docs.sarvam.ai) if its key is set, otherwise Wispr Flow (https://api-docs.wisprflow.ai).
+// Off without either key: the browser's recognition is used instead.
+const SARVAM_KEY = real(process.env.SARVAM_API_KEY)
+const SARVAM_URL = process.env.SARVAM_URL || 'https://api.sarvam.ai/speech-to-text'
+const SARVAM_MODEL = process.env.SARVAM_MODEL || 'saaras:v4'
+const WISPR_KEY = SARVAM_KEY ? '' : real(process.env.WISPR_API_KEY)
+const STT_ON = !!(SARVAM_KEY || WISPR_KEY)
+const STT_NAME = SARVAM_KEY ? 'Sarvam' : 'Wispr Flow'
 const WISPR_URL = process.env.WISPR_URL || 'https://platform-api.wisprflow.ai/api/v1/dash/api'
 const DIST = resolve('dist')
 const TYPES = {
@@ -77,16 +87,33 @@ async function turn(req, res) {
     ask: ['complaint', 'since', 'severity', 'other', 'meds', 'name', 'dose', 'times'].includes(input.ctx?.ask) ? input.ctx.ask : undefined,
     options: Array.isArray(input.ctx?.options) ? input.ctx.options.filter((o) => typeof o === 'string' && o.length <= 60).slice(0, 3) : undefined,
   }
+  const user = JSON.stringify({ text, ctx })
   try {
-    const r = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: { 'x-api-key': KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model: MODEL, max_tokens: 300, system: SYSTEM, messages: [{ role: 'user', content: JSON.stringify({ text, ctx }) }] }),
-      signal: AbortSignal.timeout(7000),
-    })
-    if (!r.ok) return json(res, 502, { error: 'ai_error', status: r.status })
+    const r = KEY
+      ? await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'x-api-key': KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+        body: JSON.stringify({ model: MODEL, max_tokens: 300, system: SYSTEM, messages: [{ role: 'user', content: user }] }),
+        signal: AbortSignal.timeout(7000),
+      })
+      : await fetch(`${GEMINI_URL}/models/${encodeURIComponent(MODEL)}:generateContent`, {
+        method: 'POST',
+        headers: { 'x-goog-api-key': GEMINI_KEY, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: SYSTEM }] },
+          contents: [{ role: 'user', parts: [{ text: user }] }],
+          // no thinking setting: this model's default is already the lowest ("minimal"), and the older thinkingBudget is refused.
+          // Thinking counts towards the limit, so it is higher than the reply needs.
+          generationConfig: { maxOutputTokens: 600, responseMimeType: 'application/json' },
+        }),
+        signal: AbortSignal.timeout(7000),
+      })
+    if (!r.ok) {
+      console.error(`AI: ${AI_NAME} answered ${r.status}: ${(await r.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 300)}`) // the provider's own error, nothing the user said
+      return json(res, 502, { error: 'ai_error', status: r.status })
+    }
     const data = await r.json()
-    const out = data.content?.find((c) => c.type === 'text')?.text ?? ''
+    const out = KEY ? data.content?.find((c) => c.type === 'text')?.text ?? '' : data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? ''
     const match = out.match(/\{[\s\S]*\}/)
     json(res, 200, JSON.parse(match ? match[0] : '{}'))
   } catch {
@@ -97,7 +124,7 @@ async function turn(req, res) {
 const gzipped = new Map() // compressed once per file while the server runs
 
 /** The voice self-test page (/?voicetest) reports here; printed to this console only, never stored. Local only. */
-/** One recorded answer (base64 16 kHz WAV) → text, through Wispr Flow. The key never reaches the browser. */
+/** One recorded answer (base64 16 kHz WAV) → text, through Sarvam or Wispr Flow. The key never reaches the browser. */
 async function stt(req, res) {
   if (!STT_ON) return json(res, 503, { error: 'stt_not_set' })
   if (!allowed(req)) return json(res, 429, { error: 'too_many_requests' })
@@ -105,25 +132,35 @@ async function stt(req, res) {
   try { input = JSON.parse(await readBody(req, 2_000_000)) } catch { return json(res, 400, { error: 'bad_request' }) } // ~15 s of audio
   const audio = typeof input?.audio === 'string' ? input.audio : ''
   if (!audio || !/^[A-Za-z0-9+/]+={0,2}$/.test(audio)) return json(res, 400, { error: 'no_audio' })
-  const body = {
-    audio,
-    language: ['hi', 'en'].includes(input.language) ? [input.language] : undefined, // one language = forced, more accurate
-    context: {
-      app: { type: 'ai', name: 'AarogyaVoice' },
-      // the person's own medicine names, so Wispr spells them right
-      dictionary_context: Array.isArray(input.dictionary) ? input.dictionary.filter((w) => typeof w === 'string' && w.length <= 60).slice(0, 100) : [],
-    },
-  }
+  const lang = ['hi', 'en'].includes(input.language) ? input.language : undefined // one language = forced, more accurate
+  // the person's own medicine names, so the engine spells them right
+  const words = Array.isArray(input.dictionary) ? input.dictionary.filter((w) => typeof w === 'string' && w.trim() && w.length <= 60) : []
   try {
-    const r = await fetch(WISPR_URL, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${WISPR_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(15000),
-    })
-    if (!r.ok) return json(res, 502, { error: 'stt_error', status: r.status })
+    let r
+    if (SARVAM_KEY) {
+      const form = new FormData()
+      form.append('file', new Blob([Buffer.from(audio, 'base64')], { type: 'audio/wav' }), 'answer.wav')
+      form.append('model', SARVAM_MODEL)
+      form.append('language_code', lang ? `${lang}-IN` : 'unknown')
+      // codemix: Hindi in Devanagari, English words (medicine and test names) in English
+      form.append('mode', lang === 'en' ? 'transcribe' : 'codemix')
+      if (words.length) form.append('keyterms', JSON.stringify(words.slice(0, 50))) // Sarvam takes at most 50
+      r = await fetch(SARVAM_URL, { method: 'POST', headers: { 'api-subscription-key': SARVAM_KEY }, body: form, signal: AbortSignal.timeout(15000) })
+    } else {
+      r = await fetch(WISPR_URL, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${WISPR_KEY}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ audio, language: lang ? [lang] : undefined, context: { app: { type: 'ai', name: 'AarogyaVoice' }, dictionary_context: words.slice(0, 100) } }),
+        signal: AbortSignal.timeout(15000),
+      })
+    }
+    if (!r.ok) {
+      console.error(`speech-to-text: ${STT_NAME} answered ${r.status}: ${(await r.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 300)}`) // e.g. 403 = wrong key
+      return json(res, 502, { error: 'stt_error', status: r.status })
+    }
     const j = await r.json()
-    json(res, 200, { text: typeof j.text === 'string' ? j.text.slice(0, 1000) : '', language: j.detected_language })
+    const text = SARVAM_KEY ? j.transcript : j.text
+    json(res, 200, { text: typeof text === 'string' ? text.slice(0, 1000) : '', language: String((SARVAM_KEY ? j.language_code : j.detected_language) ?? '').slice(0, 2) || undefined })
   } catch {
     json(res, 502, { error: 'stt_unavailable' })
   }
@@ -175,10 +212,10 @@ const SECURITY_HEADERS = {
 
 createServer((req, res) => {
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v)
-  if (req.url === '/api/health') return json(res, 200, { ok: true, ai: AI_ON, stt: STT_ON })
+  if (req.url === '/api/health') return json(res, 200, { ok: true, ai: AI_ON, stt: STT_ON, sttName: STT_ON ? STT_NAME : undefined })
   if (req.url === '/api/stt' && req.method === 'POST') return stt(req, res)
   if (req.url === '/api/turn' && req.method === 'POST') return turn(req, res)
   if (req.url === '/api/voicetest' && req.method === 'POST') return voiceTest(req, res)
   if (req.method === 'GET' || req.method === 'HEAD') return serveStatic(req, res)
   json(res, 405, { error: 'method_not_allowed' })
-}).listen(PORT, () => console.log(`AarogyaVoice on http://localhost:${PORT} (AI ${AI_ON ? 'on' : 'off: basic voice mode'}; speech-to-text: ${STT_ON ? 'Wispr Flow' : 'browser'})`))
+}).listen(PORT, () => console.log(`AarogyaVoice on http://localhost:${PORT} (AI ${AI_ON ? `on: ${AI_NAME}` : 'off: basic voice mode'}; speech-to-text: ${STT_ON ? STT_NAME : 'browser'})`))
