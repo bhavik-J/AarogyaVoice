@@ -76,7 +76,7 @@ ok(await page.evaluate(() => ['यह कब से हो रहा है?', '
 ok((await bot()).includes('सात, seven'), 'symptom read-back (severity both ways) stays on screen')
 await page.evaluate(() => { window.__queue = [['haan', 0.9]] })
 await mic()
-await page.waitForSelector('.card:has-text("pet mein dard hai")')
+await page.waitForSelector('.card:has-text("Pet mein dard")')
 ok(true, 'symptom saved as a doctor card after "haan"')
 await page.screenshot({ path: `${OUT}/2-symptom-card-${scheme}.png`, fullPage: true })
 
@@ -134,9 +134,9 @@ await page.evaluate(() => {
 })
 await page.click('button:has-text("हाँ, सेव करें")')
 await page.waitForFunction(() => document.querySelector('.transcript .bot')?.textContent?.includes('सेव नहीं हो पाया'))
-ok((await page.locator('.card:has-text("sir dard hai")').count()) === 0 && (await page.locator('.status').innerText()).includes('हाँ या नहीं'), 'failed save says so, saves nothing, and keeps the answer')
+ok((await page.locator('.card:has-text("Sir dard")').count()) === 0 && (await page.locator('.status').innerText()).includes('हाँ या नहीं'), 'failed save says so, saves nothing, and keeps the answer')
 await page.click('button:has-text("हाँ, सेव करें")')
-await page.waitForSelector('.card:has-text("sir dard hai")')
+await page.waitForSelector('.card:has-text("Sir dard")')
 ok(true, 'saying yes again saves it')
 
 // A dose the medicine isn't sold in is asked about once
@@ -169,7 +169,7 @@ await page.waitForSelector('text=इस फ़ोन में कोई रि�
 await page.setInputFiles('input[accept="application/json,.json"]', backup)
 await page.waitForSelector('text=बैकअप वापस आ गया')
 await page.click('nav.tabs button:has-text("तकलीफ़")')
-ok(await page.locator('.card:has-text("sir dard hai")').count() === 1, 'backup restored after delete-all (symptom cards back)')
+ok(await page.locator('.card:has-text("Sir dard")').count() === 1, 'backup restored after delete-all (symptom cards back)')
 
 // Text-only mode: no speech, flow still works
 await page.click('nav.tabs button:has-text("टाइमलाइन")')
