@@ -192,3 +192,26 @@ describe('"don\'t know which medicine" is not "no medicine"', () => {
     expect(saysNoMedicine('dawai nahi li')).toBe(true)
   })
 })
+
+describe('"nahi" to "any other symptoms?" means none, not a symptom called "nahi"', () => {
+  const flow = { intent: 'symptom' as const, slots: { complaint: 'Bukhar', since: 'kal se', severity: 5 }, ask: 'other' }
+  const other = (text: string) => step(flow, parseRules(text, { intent: 'symptom', ask: 'other' }), 'hi').flow?.slots.other
+
+  it('with the built-in rules', () => {
+    for (const s of ['नहीं', 'nahi', 'nahi ji', 'aur kuch nahi', 'koi aur takleef nahi hai', 'bas', 'nothing else', 'no other problem']) expect(other(s), s).toBe('None')
+  })
+
+  it('when the AI hands back "nahi" as the symptom, and in the say-back', async () => {
+    const { sanitize } = await import('./llm')
+    const clean = sanitize({ intent: 'symptom', slots: { other: 'nahi' } }, { intent: 'symptom', ask: 'other', myMeds: [] } as any)
+    expect(clean?.slots.other).toBe('None')
+    const raw = { intent: 'symptom' as const, slots: { other: 'नहीं' }, red_flag: false, language: 'hi' as const }
+    expect(restate(flow, raw as any, 'hi')).toBe('अच्छा, और कोई तकलीफ़ नहीं।')
+    expect(step(flow, raw as any, 'hi').flow?.slots.other).toBe('None')
+  })
+
+  it('keeps real symptoms', () => {
+    expect(other('ulti bhi')).toBe('ulti bhi')
+    expect(other('sir dard nahi, bas thakan')).toBe('sir dard nahi, bas thakan')
+  })
+})

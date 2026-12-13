@@ -3,7 +3,7 @@
 import { conditionsIn, nameConditions } from './diseases'
 import { bothWays, hindiNumber } from './guards'
 import { lookup, usualStrengths } from './meddir'
-import { saysNoMedicine, type Parsed, type TimeSlot } from './rules'
+import { saysNoMedicine, saysNoOther, type Parsed, type TimeSlot } from './rules'
 
 export type Lang = 'hi' | 'en'
 export type Mode = 'IDLE' | 'LISTENING' | 'CLARIFYING' | 'CONFIRMING' | 'SAVED' | 'RED_FLAG'
@@ -66,7 +66,7 @@ export function restate(before: Flow | null, p: Parsed, lang: Lang): string {
   if (raw === undefined || raw === '' || (Array.isArray(raw) && !raw.length)) return ''
   const v = ask === 'complaint' || ask === 'other' ? conditionsIn(nameConditions(raw), lang) : raw
   const ok = L(lang, ...(ACK[ask] ?? ['Okay', 'ठीक है']))
-  const none = v === 'None'
+  const none = v === 'None' || (ask === 'other' && saysNoOther(raw)) || (ask === 'meds' && saysNoMedicine(raw))
   switch (ask) {
     case 'complaint': return L(lang, `${ok}, you have ${complaintCore(v)}.`, `${ok}, आपको ${complaintCore(v)} है।`)
     case 'since': return L(lang, `${ok}, so it has been ${v}.`, `${ok}, तो यह ${v} हो रहा है।`)
@@ -143,6 +143,7 @@ function tidy(intent: string, slots: Record<string, any>): Record<string, any> {
   for (const k of ['complaint', 'other']) if (typeof out[k] === 'string') out[k] = nameConditions(out[k])
   // The AI may hand back "dawai nahi li" as if it were a medicine: it means none
   if (typeof out.meds === 'string' && out.meds !== 'None' && saysNoMedicine(out.meds)) out.meds = 'None'
+  if (typeof out.other === 'string' && out.other !== 'None' && saysNoOther(out.other)) out.other = 'None'
   // Save the complaint itself, as the doctor card shows it: "do din se bukhar hai" → "Bukhar" (the time is in "since").
   if (typeof out.complaint === 'string' && out.complaint !== 'None') {
     const core = complaintCore(out.complaint)

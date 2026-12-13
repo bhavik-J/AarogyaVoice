@@ -1,7 +1,7 @@
 // Understanding one turn: the AI when a key is set on the server, the built-in rules otherwise.
 // Only this turn's sentence (and which question it answers) is sent. No records leave the device.
 import { matchMedicine } from './meddir'
-import { parseRules, type Ctx, type Intent, type Parsed, type TimeSlot } from './rules'
+import { parseRules, saysNoMedicine, saysNoOther, type Ctx, type Intent, type Parsed, type TimeSlot } from './rules'
 
 const INTENTS: Intent[] = ['symptom', 'medicine', 'report', 'history', 'undo', 'confirm', 'deny', 'unclear']
 const SLOTS: TimeSlot[] = ['morning', 'afternoon', 'evening', 'night']
@@ -23,6 +23,9 @@ export function sanitize(j: any, ctx: Ctx): Pick<Parsed, 'intent' | 'slots'> | n
   const s = typeof j.slots === 'object' && j.slots ? j.slots : {}
   const out: Record<string, any> = {}
   for (const k of ['complaint', 'since', 'other', 'meds', 'topic']) if (typeof s[k] === 'string' && s[k].trim()) out[k] = s[k].trim().slice(0, 200)
+  // The AI sometimes hands back the word itself ("nahi") as the symptom or medicine: a no means none
+  if (out.other && out.other !== 'None' && saysNoOther(out.other)) out.other = 'None'
+  if (out.meds && out.meds !== 'None' && saysNoMedicine(out.meds)) out.meds = 'None'
   const sev = Number(s.severity)
   if (sev >= 1 && sev <= 10) out.severity = Math.round(sev)
   const dose = Number(s.dose)

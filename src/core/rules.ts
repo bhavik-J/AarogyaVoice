@@ -111,6 +111,23 @@ const NEGATION = ['nahi', 'nahin', 'nhi', 'na', 'no', 'not', 'never', 'nothing',
 const MED_OR_TAKE = ['dawai', 'dawaai', 'dawa', 'davai', 'dava', 'davaai', 'davaa', 'dawaa', 'dawaiyan', 'dawaiyaan', 'medicine', 'medicines', 'meds',
   'tablet', 'tablets', 'goli', 'goliyan', 'pill', 'pills', 'li', 'liya', 'liye', 'lee', 'leta', 'leti', 'lete', 'khayi', 'khaya', 'khai', 'khaai',
   'taken', 'take', 'took', 'taking', 'any']
+// Symptom words that make an answer a real symptom even if it has a "no" in it ("sir dard nahi, bas thakan").
+const SYMPTOM_WORDS = ['dard', 'pain', 'ache', 'bukhar', 'bukhaar', 'fever', 'khansi', 'cough', 'ulti', 'vomit', 'vomiting', 'chakkar', 'dizzy',
+  'thakan', 'tired', 'kamzori', 'weak', 'weakness', 'jalan', 'burning', 'sujan', 'swelling', 'khujli', 'itching', 'dast', 'loose', 'motion',
+  'headache', 'nausea', 'ghabrahat', 'jhanjhanahat', 'tingling', 'sardi', 'cold', 'zukam', 'jukam', 'neend', 'sleep', 'gas', 'acidity']
+/**
+ * "Any other symptoms?" answered with no: "nahi", "नहीं", "nahi ji", "aur kuch nahi", "koi aur takleef nahi hai", "bas", "nothing else".
+ * Saved as "None", never as a symptom called "nahi".
+ */
+export function saysNoOther(text: string): boolean {
+  const t = norm(text)
+  if (!t) return false
+  if (/^(ji |haan |nahi ji |ji nahi )?(nahi|nahin|nhi|nai|na|no|nope|none|nothing|nil|n a|bas|bas itna|bas itna hi|itna hi|bus|kuch nahi|kuch nahin|koi nahi|koi nahin|kuch bhi nahi|kuch bhi nahin|aur kuch nahi|aur kuch nahin|aur koi nahi|aur koi nahin|aur nahi|aur nahin|nothing else|no other|no others|nothing more|that s all|thats all)( hai| he| h| ji| sir| madam| bas)?$/.test(t)) return true
+  // "koi aur takleef nahi hai", "no other problem", "aur koi dikkat nahi": a "no" about other symptoms, naming none
+  return has(t, NEGATION) && has(t, ['aur', 'other', 'else', 'more', 'takleef', 'taklif', 'problem', 'problems', 'dikkat', 'pareshani', 'symptom', 'symptoms'])
+    && !has(t, SYMPTOM_WORDS)
+}
+
 /** The answer says no medicine was (or is being) taken, and names none: saved as "None", never as a medicine. */
 export function saysNoMedicine(text: string): boolean {
   const t = norm(text)
@@ -131,7 +148,7 @@ function answerSlot(slot: string, text: string, t: string, ctx: Ctx): Record<str
       return n !== undefined && n >= 1 && n <= 10 ? { severity: Math.round(n) } : {}
     }
     case 'other':
-      return { other: none ? 'None' : text.trim() }
+      return { other: none || saysNoOther(text) ? 'None' : text.trim() }
     case 'meds':
       return { meds: none || saysNoMedicine(text) ? 'None' : text.trim() }
     case 'name': {
