@@ -1,7 +1,7 @@
 // New-user setup by voice: one question per field, each answer checked before moving on.
 import { firstNumber, norm, numberize } from './guards'
 import { conditionsFrom } from './diseases'
-import { extractMedicine } from './rules'
+import { extractMedicine, saysNoMedicine } from './rules'
 import type { Medicine } from './db'
 
 export type Field = 'name' | 'age' | 'height' | 'weight' | 'conditions' | 'medications'
@@ -80,7 +80,7 @@ export function parseField(f: Field, text: string): string | null {
     case 'conditions': // known conditions by sound ("sugar", "बीपी", "thairoid"), filler dropped; null = nothing usable, ask again
       return NONE.test(t) ? 'None' : conditionsFrom(raw.slice(0, 300))
     default: { // medications
-      if (NONE.test(t)) return 'None'
+      if (NONE.test(t) || saysNoMedicine(raw)) return 'None' // also "dawai nahi leta", "koi goli nahi"
       if (namesNotKnown(raw)) {
         // "Metformin leta hoon, baaki ke naam yaad nahi": keep the names it did hear, note the rest
         const named = medsFromText(raw).map((m) => m.name)

@@ -106,6 +106,22 @@ export function extractMedicine(text: string, myMeds: string[]) {
 
 const SINCE = /((\d+|ek|do|teen|tin|char|panch|kal|parson|aaj) ?(din|dino|dinon|hafte|hafton|mahine|ghante|day|days|week|weeks|month|months|hour|hours)? ?se\b)|(since [a-z0-9 ]+)|(\d+ (day|days|week|weeks|month|months) ?(ago)?)/
 
+// "dawai nahi li hai", "maine koi goli nahi li", "kuch nahi liya", "I haven't taken any medicine", "मैंने कोई दवा नहीं ली"
+const NEGATION = ['nahi', 'nahin', 'nhi', 'na', 'no', 'not', 'never', 'nothing', 'none', 'haven t', 'have not', 'hasn t', 'didn t', 'did not', 'don t', 'do not']
+const MED_OR_TAKE = ['dawai', 'dawaai', 'dawa', 'davai', 'dava', 'davaai', 'davaa', 'dawaa', 'dawaiyan', 'dawaiyaan', 'medicine', 'medicines', 'meds',
+  'tablet', 'tablets', 'goli', 'goliyan', 'pill', 'pills', 'li', 'liya', 'liye', 'lee', 'leta', 'leti', 'lete', 'khayi', 'khaya', 'khai', 'khaai',
+  'taken', 'take', 'took', 'taking', 'any']
+/** The answer says no medicine was (or is being) taken, and names none: saved as "None", never as a medicine. */
+export function saysNoMedicine(text: string): boolean {
+  const t = norm(text)
+  if (!t) return false
+  if (/^(nahi|nahin|nhi|na|no|none|nothing|kuch nahi|kuch nahin|koi nahi|koi nahin|nil|n a|na hai|nahi hai|nothing yet|not yet|abhi nahi|abhi tak nahi)$/.test(t)) return true
+  if (!has(t, NEGATION) || !has(t, MED_OR_TAKE)) return false
+  // "pata nahi kaun si dawai", "naam yaad nahi": they take something but don't know what, which is not "none"
+  if (/\b(pata|malum|maloom|maalum|yaad|yad|bhool|bhul|know|remember|sure|idea|idk|naam|name|names)\b/.test(t)) return false
+  return !extractMedicine(text, []).name // "paracetamol nahi li, crocin li" names a medicine: keep the words
+}
+
 function answerSlot(slot: string, text: string, t: string, ctx: Ctx): Record<string, any> {
   const none = has(t, ['nahi', 'nahin', 'no', 'none', 'nothing', 'kuch nahi', 'koi nahi']) && t.split(' ').length <= 4
   switch (slot) {
@@ -115,8 +131,9 @@ function answerSlot(slot: string, text: string, t: string, ctx: Ctx): Record<str
       return n !== undefined && n >= 1 && n <= 10 ? { severity: Math.round(n) } : {}
     }
     case 'other':
+      return { other: none ? 'None' : text.trim() }
     case 'meds':
-      return { [slot]: none ? 'None' : text.trim() }
+      return { meds: none || saysNoMedicine(text) ? 'None' : text.trim() }
     case 'name': {
       if (ctx.options?.length) {
         const nth = ORDINALS.findIndex((words) => has(t, words))

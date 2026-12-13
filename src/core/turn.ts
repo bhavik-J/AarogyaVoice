@@ -3,7 +3,7 @@
 import { conditionsIn, nameConditions } from './diseases'
 import { bothWays, hindiNumber } from './guards'
 import { lookup, usualStrengths } from './meddir'
-import type { Parsed, TimeSlot } from './rules'
+import { saysNoMedicine, type Parsed, type TimeSlot } from './rules'
 
 export type Lang = 'hi' | 'en'
 export type Mode = 'IDLE' | 'LISTENING' | 'CLARIFYING' | 'CONFIRMING' | 'SAVED' | 'RED_FLAG'
@@ -141,6 +141,8 @@ function tidy(intent: string, slots: Record<string, any>): Record<string, any> {
   if (intent !== 'symptom') return slots
   const out = { ...slots }
   for (const k of ['complaint', 'other']) if (typeof out[k] === 'string') out[k] = nameConditions(out[k])
+  // The AI may hand back "dawai nahi li" as if it were a medicine: it means none
+  if (typeof out.meds === 'string' && out.meds !== 'None' && saysNoMedicine(out.meds)) out.meds = 'None'
   // Save the complaint itself, as the doctor card shows it: "do din se bukhar hai" → "Bukhar" (the time is in "since").
   if (typeof out.complaint === 'string' && out.complaint !== 'None') {
     const core = complaintCore(out.complaint)

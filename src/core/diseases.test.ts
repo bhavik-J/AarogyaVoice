@@ -165,3 +165,30 @@ describe('"I don\'t know my medicines" is understood, not saved as a medicine', 
     expect(parseField('medications', 'nahi')).toBe('None')
   })
 })
+
+describe('"dawai nahi li hai" and the like count as no medicine', () => {
+  const NO = ['dawai nahi li hai', 'nahi li', 'koi dawai nahi li', 'maine abhi tak koi dawai nahi li hai', 'kuch nahi liya', 'koi goli nahi li',
+    'no medicine', "I haven't taken any medicine", 'nothing yet', 'दवाई नहीं ली है', 'मैंने कोई दवा नहीं ली']
+  const meds = (text: string) => step({ intent: 'symptom', slots: { complaint: 'Bukhar', since: 'kal se', severity: 5, other: 'None' }, ask: 'meds' },
+    parseRules(text, { intent: 'symptom', ask: 'meds' }), 'hi').flow?.slots.meds
+
+  it('in the symptom flow', () => { for (const s of NO) expect(meds(s), s).toBe('None') })
+  it('in profile setup', () => { for (const s of [...NO, 'dawai nahi leta', 'koi dawai nahi khata']) expect(parseField('medications', s), s).toBe('None') })
+  it('when the AI hands it back as the medicine', () => {
+    const p = { intent: 'symptom' as const, slots: { meds: 'dawai nahi li' }, red_flag: false, language: 'hi' as const }
+    expect(step({ intent: 'symptom', slots: { complaint: 'Bukhar', since: 'kal se', severity: 5, other: 'None' }, ask: 'meds' }, p as any, 'hi').flow?.slots.meds).toBe('None')
+  })
+  it('but keeps an answer that names a medicine', () => {
+    expect(meds('paracetamol li thi')).toBe('paracetamol li thi')
+    expect(meds('crocin li, aur kuch nahi')).toBe('crocin li, aur kuch nahi')
+  })
+})
+
+describe('"don\'t know which medicine" is not "no medicine"', () => {
+  it('keeps the two apart', async () => {
+    const { saysNoMedicine } = await import('./rules')
+    expect(saysNoMedicine('pata nahi kaun si dawai li thi')).toBe(false)
+    expect(saysNoMedicine('dawai ka naam yaad nahi')).toBe(false)
+    expect(saysNoMedicine('dawai nahi li')).toBe(true)
+  })
+})
