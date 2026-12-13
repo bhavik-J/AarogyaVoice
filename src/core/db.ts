@@ -142,7 +142,7 @@ function fromDataUrl(url: string): Blob {
   return new Blob([bytes], { type: head.slice(5).split(';')[0] })
 }
 
-/** The whole profile as one JSON file, including photos and report PDFs. Also records when the last backup was made. */
+/** The whole profile as one JSON file, including photos and report PDFs. */
 export async function exportAll(): Promise<string> {
   const d = await db()
   const out: Record<string, unknown[]> = {}
@@ -153,9 +153,14 @@ export async function exportAll(): Promise<string> {
       return copy
     }))
   }
+  return JSON.stringify({ app: 'AarogyaVoice', version: 2, exportedAt: new Date().toISOString(), ...out })
+}
+
+/** Records a backup as done. Called only once the person confirms the file was saved (a cancelled download must not count). */
+export async function markBackedUp() {
+  const d = await db()
   const profile = await d.get('profile', 'me')
   if (profile) await d.put('profile', { ...profile, lastBackupAt: Date.now() })
-  return JSON.stringify({ app: 'AarogyaVoice', version: 2, exportedAt: new Date().toISOString(), ...out })
 }
 
 /** Checks a backup file before anything is written. Throws a plain message if it isn't a valid AarogyaVoice backup. */

@@ -176,11 +176,16 @@ export function stopSpeaking() {
 }
 
 /**
- * Says the person's answer back ("आपने कहा: do din se") so they hear what was understood.
+ * Says the person's answer back so they hear what was understood: after a question, the question and the answer
+ * ("यह कब से हो रहा है? आपका जवाब: do din se।"); otherwise "आपने कहा: …".
  * Takes at least READ_PAUSE_MS, so the words also stay on screen in text-only mode.
  */
-export async function echo(text: string, lang: Lang): Promise<void> {
+export async function echo(text: string, lang: Lang, question?: string): Promise<void> {
   const shown = new Promise((r) => setTimeout(r, READ_PAUSE_MS))
-  await speak(L(lang, `You said: ${text}`, `आपने कहा: ${text}`), lang)
+  // Answering a question: repeat the question, then the answer, so the person hears exactly what was understood.
+  const line = question
+    ? L(lang, `${question} Your answer: ${text}.`, `${question} आपका जवाब: ${text}।`)
+    : L(lang, `You said: ${text}`, `आपने कहा: ${text}`)
+  await speak(line, lang)
   await shown
 }

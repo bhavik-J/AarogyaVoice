@@ -6,7 +6,7 @@ import { pickBestHearing } from './core/rules'
 import { dueNow, reminderReply, SNOOZE_MS, type Due, type ReminderState } from './core/reminders'
 import { explain, parseRows, pdfLines } from './core/reports'
 import { canListen, echo, listen, READ_PAUSE_MS, setSpeakerState, speak, speakerState, stopSpeaking } from './core/speech'
-import { foodText, L, SAY, step, type Action, type Flow, type Lang, type Mode } from './core/turn'
+import { foodText, L, questionFor, SAY, step, type Action, type Flow, type Lang, type Mode } from './core/turn'
 import { answer, reportsNewestFirst, valuesOf } from './core/vault'
 import { MicIcon, Modal, Panels, Summary, type Tab } from './ui/Panels'
 import { Welcome } from './ui/Welcome'
@@ -30,6 +30,14 @@ export default function App() {
   const [unsure, setUnsure] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('symptoms')
   const [toast, setToast] = useState<string | null>(null)
+  const [askBackupSaved, setAskBackupSaved] = useState(false)
+  const toastRef = useRef<HTMLDivElement>(null)
+  // The message hides after 10 s so it doesn't cover buttons, but never while someone is on its Undo/close buttons.
+  useEffect(() => {
+    if (!toast) return
+    const t = setInterval(() => { if (!toastRef.current?.contains(document.activeElement)) setToast(null) }, 10_000)
+    return () => clearInterval(t)
+  }, [toast])
   const [redFlag, setRedFlag] = useState(false)
   const [showSummary, setShowSummary] = useState(false)
   const [selectedReport, setSelectedReport] = useState<string | null>(null)
@@ -124,7 +132,8 @@ export default function App() {
     setReadBackPause(true)
     if (isRedFlag(text)) { /* straight on */ }
     else if (lowConfidence(confidence)) await new Promise((r) => setTimeout(r, READ_PAUSE_MS))
-    else await echo(text, lang)
+    // Repeat the follow-up question with the answer; yes/no to the long read-back only gets "आपने कहा".
+    else await echo(text, lang, questionFor(S.current.flow?.ask, lang))
     setReadBackPause(false)
     if (!isRedFlag(text) && lowConfidence(confidence)) {
       setYou(text)
@@ -436,7 +445,15 @@ export default function App() {
     const a = Object.assign(document.createElement('a'), { href: url, download: `aarogyavoice-${new Date().toLocaleDateString('en-CA')}.json` })
     a.click()
     setTimeout(() => URL.revokeObjectURL(url), 10_000) // revoking at once can cancel the download on some phones
-    await refresh() // the profile now remembers when the last backup was made
+    setAskBackupSaved(true) // a cancelled or failed download must not count as a backup
+  }
+
+  async function backupSaved(saved: boolean) {
+    setAskBackupSaved(false)
+    if (!saved) return setToast(L(lang, 'Then please tap Export again and save the file.', 'तो दोबारा एक्सपोर्ट दबाकर फ़ाइल सेव कीजिए।'))
+    await db.markBackedUp()
+    await refresh()
+    setToast(L(lang, 'Backup noted. Keep the file somewhere safe.', 'बैकअप नोट हो गया। फ़ाइल सुरक्षित जगह रखिए।'))
   }
 
   async function onRestore(file: File) {
@@ -596,8 +613,17 @@ export default function App() {
       {showSummary && <Summary data={data} lang={lang} onClose={() => setShowSummary(false)} onPrint={() => printBlock('summary')} />}
 
       <div role="status" aria-live="polite">
-        {toast && (
+        {askBackupSaved && (
           <div className="card toast no-print">
+            <span>{L(lang, 'Was the backup file saved?', 'बैकअप फ़ाइल सेव हुई?')}</span>
+            <div className="row">
+              <button className="btn primary" onClick={() => backupSaved(true)}>{L(lang, 'Yes, saved', 'हाँ, सेव हुई')}</button>
+              <button className="btn" onClick={() => backupSaved(false)}>{L(lang, 'No', 'नहीं')}</button>
+            </div>
+          </div>
+        )}
+        {toast && (
+          <div className="card toast no-print" ref={toastRef}>
             <span>{toast}</span>
             <div className="row">
               <button className="btn" onClick={() => act({ type: 'undo' })}>{L(lang, 'Undo', 'वापस लें')}</button>

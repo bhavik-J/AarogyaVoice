@@ -35,6 +35,12 @@ const QUESTION: Record<string, [string, string]> = {
   times: ['When do you take it: morning, afternoon or night?', 'कब लेनी है: सुबह, दोपहर या रात?'],
 }
 
+/** The question asked for a slot, first sentence only ("इसके लिए कौन सी दवाई ली है?"), to repeat it with the answer. */
+export function questionFor(ask: string | undefined, lang: Lang): string | undefined {
+  const q = ask ? QUESTION[ask] : undefined
+  return q ? L(lang, ...q).split(/(?<=[?।.])\s/)[0] : undefined
+}
+
 export const TIME_LABEL: Record<TimeSlot, [string, string]> = {
   morning: ['morning', 'सुबह'], afternoon: ['afternoon', 'दोपहर'], evening: ['evening', 'शाम'], night: ['night', 'रात'],
 }

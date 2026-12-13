@@ -65,7 +65,7 @@ export function Welcome({ lang: chosen, setLang, onReady }: Props) {
         setHeard(text)
         // Say back what was heard (unclear hearing gets "please repeat" instead).
         if (lowConfidence(conf)) await new Promise((r) => setTimeout(r, READ_PAUSE_MS))
-        else await echo(text, S.current.lang)
+        else await echo(text, S.current.lang, S.current.stage === 'new' ? L(S.current.lang, ...ASK[FIELDS[S.current.field]]) : undefined)
         if (!alive.current) return
         if (lowConfidence(conf)) return failed(L(S.current.lang, 'Sorry, I did not catch that clearly.', 'माफ़ कीजिए, ठीक से सुनाई नहीं दिया।'))
         answer(text)

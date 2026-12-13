@@ -29,6 +29,7 @@ red_flag is true for chest pain, breathlessness, fainting or stroke signs.
 Never diagnose, never suggest medicines or doses. Only extract what was said.`
 
 async function readBody(req, limit = 4096) {
+  req.setEncoding('utf8') // joins a Hindi letter split across network packets instead of turning it into "�"
   let body = ''
   for await (const chunk of req) {
     body += chunk

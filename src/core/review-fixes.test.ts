@@ -45,3 +45,14 @@ describe('review fixes', () => {
     expect(extractMedicine('Metformin paanch sau subah', []).dose).toBe(500)
   })
 })
+
+import { questionFor } from './turn'
+
+describe('answers are said back with their question', () => {
+  it('uses the first sentence of the question for the slot being answered', () => {
+    expect(questionFor('since', 'hi')).toBe('यह कब से हो रहा है?')
+    expect(questionFor('meds', 'hi')).toBe('इसके लिए कौन सी दवाई ली है?')
+    expect(questionFor('severity', 'en')).toBe('On a scale of 1 to 10, how bad is it?')
+    expect(questionFor(undefined, 'hi')).toBeUndefined()
+  })
+})

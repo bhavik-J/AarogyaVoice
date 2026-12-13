@@ -1,0 +1,69 @@
+// Starts the real server.js on a spare port and checks its safety rules. Run with `npm test`.
+import { spawn } from 'node:child_process'
+import { request } from 'node:http'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+
+const PORT = 3000 + Math.floor(Math.random() * 1000) + 1000
+const base = `http://127.0.0.1:${PORT}`
+let server
+let output = ''
+
+beforeAll(async () => {
+  // A dummy key turns the AI route on; the requests below never reach the AI (empty or refused first).
+  server = spawn('node', ['server.js'], { env: { ...process.env, PORT: String(PORT), ANTHROPIC_API_KEY: 'sk-test-dummy', TRUST_PROXY: '' } })
+  server.stdout.on('data', (d) => { output += d })
+  await new Promise((ok, fail) => {
+    server.stdout.on('data', () => output.includes('AarogyaVoice on') && ok())
+    server.on('exit', (code) => fail(new Error(`server exited ${code}`)))
+  })
+})
+afterAll(() => server?.kill())
+
+const post = (path, body, headers = {}) => fetch(base + path, { method: 'POST', body, headers })
+
+describe('server.js', () => {
+  it('sends security headers', async () => {
+    const r = await fetch(base + '/api/health')
+    expect(r.headers.get('content-security-policy')).toContain("frame-ancestors 'none'")
+    expect(r.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(r.headers.get('referrer-policy')).toBe('no-referrer')
+  })
+
+  it('refuses paths outside the app folder', async () => {
+    for (const p of ['/..%2fpackage.json', '/..%2fdist-old/x', '/%2e%2e/server.js']) {
+      const r = await fetch(base + p)
+      const text = await r.text()
+      expect(text, p).not.toContain('"name": "aarogyavoice"')
+      expect(text, p).not.toContain('createServer')
+    }
+    expect((await fetch(base + '/..%2fdist-old/x')).status).toBe(403)
+  })
+
+  it('voice test reports only from this computer, never through a proxy', async () => {
+    expect((await post('/api/voicetest', '{"heard":"all"}')).status).toBe(200)
+    expect((await post('/api/voicetest', '{}', { 'X-Forwarded-For': '9.9.9.9' })).status).toBe(403)
+    expect((await post('/api/voicetest', 'x'.repeat(9000))).status).toBe(400)
+  })
+
+  it('reads a Hindi sentence split across network packets without garbling it', async () => {
+    const body = Buffer.from(JSON.stringify({ heard: 'पेट में दर्द है' }))
+    const cut = body.indexOf(Buffer.from('में')) + 1 // in the middle of a 3-byte letter
+    await new Promise((ok, fail) => {
+      const req = request(`${base}/api/voicetest`, { method: 'POST', headers: { 'Content-Length': body.length } }, (res) => { res.resume(); res.on('end', ok) })
+      req.on('error', fail)
+      req.write(body.subarray(0, cut))
+      setTimeout(() => req.end(body.subarray(cut)), 50)
+    })
+    await new Promise((r) => setTimeout(r, 100))
+    expect(output).toContain('पेट में दर्द है')
+    expect(output).not.toContain('�')
+  })
+
+  // Last: it uses up this test address's AI allowance.
+  it('limits AI calls to 30 a minute, even with a fake address each time', async () => {
+    const codes = []
+    for (let i = 0; i < 31; i++) codes.push((await post('/api/turn', '{"text":""}', { 'X-Forwarded-For': `1.2.3.${i}` })).status)
+    expect(codes.slice(0, 30).every((c) => c === 400)).toBe(true) // allowed through, then rejected as empty
+    expect(codes[30]).toBe(429)
+  })
+})
