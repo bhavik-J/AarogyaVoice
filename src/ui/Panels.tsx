@@ -181,7 +181,7 @@ function MyMedicines({ data, lang, dirSize, onRefresh }: Props) {
       {note && <p className="small" role="status">{note}</p>}
       {adding
         ? <MedPicker lang={lang} title={L(lang, 'Add a medicine you take', 'जो दवाई आप लेते हैं, जोड़िए')} onPick={(m) => add(m.name, m.generic)} />
-        : <button className="btn primary" onClick={() => { setNote(''); setAdding(true) }}>➕ {L(lang, 'Add a medicine I take', 'मेरी दवाई जोड़ें')}</button>}
+        : <button className="btn primary" onClick={() => { setNote(''); setAdding(true) }}>＋ {L(lang, 'Add a medicine I take', 'मेरी दवाई जोड़ें')}</button>}
     </section>
   )
 }

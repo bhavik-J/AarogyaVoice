@@ -59,7 +59,7 @@ describe('rules + state machine', () => {
       s = step(f, parseRules(a, { ...ctx, intent: f.intent, ask: f.ask }), 'hi')
     }
     expect(s.mode).toBe('CONFIRMING')
-    expect(s.flow?.slots).toMatchObject({ complaint: 'pet mein dard hai', since: 'do din se', severity: 7, other: 'ulti bhi', meds: 'None' })
+    expect(s.flow?.slots).toMatchObject({ complaint: 'Pet mein dard', since: 'do din se', severity: 7, other: 'ulti bhi', meds: 'None' })
     expect(s.action).toBeUndefined()
     s = step(s.flow, parseRules('haan', { ...ctx, confirming: true }), 'hi')
     expect(s.mode).toBe('SAVED')
@@ -186,7 +186,7 @@ describe('new-user profile answers', () => {
   })
   it('understands "none" and medicine lists', () => {
     expect(parseField('conditions', 'nahi')).toBe('None')
-    expect(parseField('conditions', 'sugar aur BP')).toBe('sugar aur BP')
+    expect(parseField('conditions', 'sugar aur BP')).toBe('Diabetes, High blood pressure') // known conditions by name, filler dropped
     expect(medsFromText('Metformin 500 subah aur Amlodipine 5')).toEqual([
       { name: 'Metformin', dose: 500, times: ['morning'], food: undefined },
       { name: 'Amlodipine', dose: 5, times: [], food: undefined },

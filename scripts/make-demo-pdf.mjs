@@ -3,7 +3,7 @@ import { writeFileSync, mkdirSync } from 'node:fs'
 
 const lines = [
   [16, 'City Diagnostics Lab - Pathology Report'],
-  [11, 'Patient: Sharma ji   Age: 64   Sex: M'],
+  [11, 'Patient: Dadi   Age: 64   Sex: F'],
   [11, 'Report date: 22 Nov 2026'],
   [11, ' '],
   [11, 'Test   Result   Unit   Reference range'],
@@ -11,7 +11,7 @@ const lines = [
   [11, 'Fasting Glucose 156 mg/dL 70 - 100'],
   [11, 'LDL Cholesterol 124 mg/dL 0 - 100'],
   [11, 'Creatinine 1.1 mg/dL 0.7 - 1.3'],
-  [11, 'Hemoglobin 13.8 g/dL 13.0 - 17.0'],
+  [11, 'Hemoglobin 13.8 g/dL 12.0 - 15.5'],
   [11, ' '],
   [9, 'This is a sample report for the AarogyaVoice demo. Not a real patient.'],
 ]

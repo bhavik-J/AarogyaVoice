@@ -6,9 +6,15 @@ import { parseRules, type Ctx, type Intent, type Parsed, type TimeSlot } from '.
 const INTENTS: Intent[] = ['symptom', 'medicine', 'report', 'history', 'undo', 'confirm', 'deny', 'unclear']
 const SLOTS: TimeSlot[] = ['morning', 'afternoon', 'evening', 'night']
 
-/** What the server offers: AI understanding and speech-to-text (`stt` = its name: Sarvam or Wispr Flow), each only if its key is set. */
-export async function checkServer(): Promise<{ ai: boolean; stt: string }> {
-  try { const j = await (await fetch('/api/health')).json(); return { ai: !!j.ai, stt: j.stt ? String(j.sttName || 'Wispr Flow') : '' } } catch { return { ai: false, stt: '' } }
+/**
+ * What the server offers, each only if its key is set: AI understanding, speech-to-text (`stt` = its name: Sarvam or Wispr Flow)
+ * and a voice for the replies (`tts`: Sarvam). Asked once per page load.
+ */
+let offer: Promise<{ ai: boolean; stt: string; tts: string }> | undefined
+export function checkServer(): Promise<{ ai: boolean; stt: string; tts: string }> {
+  return (offer ??= fetch('/api/health').then((r) => r.json())
+    .then((j) => ({ ai: !!j.ai, stt: j.stt ? String(j.sttName || 'Wispr Flow') : '', tts: j.tts ? 'Sarvam' : '' }))
+    .catch(() => ({ ai: false, stt: '', tts: '' })))
 }
 
 /** AI output is untrusted: keep only known intents and well-formed slots, and re-check medicine names locally. */

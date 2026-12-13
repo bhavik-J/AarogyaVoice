@@ -7,7 +7,7 @@
 Health information is scattered across prescriptions, lab reports, consultation notes and memory. Patients forget doses, struggle to describe symptoms to the doctor, and can't read their own reports. Existing apps solve each of these separately, and most assume comfort with typing and English.
 
 ## Users
-- **Elderly patients (60+)** with ongoing conditions (diabetes, BP) and low comfort with apps. *Primary persona: Sharma ji, 64, Hindi speaker.*
+- **Elderly patients (60+)** with ongoing conditions (diabetes, BP) and low comfort with apps. *Primary persona: Dadi, 64, a Hindi-speaking grandmother.*
 - **Patients with recurring conditions.**
 - **Busy students and professionals** managing their own or a parent's health. *Persona: Priya, 28, Hinglish, manages her father's health.*
 - **People who find medical terms hard.**

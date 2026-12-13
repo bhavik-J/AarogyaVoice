@@ -22,6 +22,10 @@ const SARVAM_MODEL = process.env.SARVAM_MODEL || 'saaras:v4'
 const WISPR_KEY = SARVAM_KEY ? '' : real(process.env.WISPR_API_KEY)
 const STT_ON = !!(SARVAM_KEY || WISPR_KEY)
 const STT_NAME = SARVAM_KEY ? 'Sarvam' : 'Wispr Flow'
+// Spoken replies: Sarvam's voice when its key is set; otherwise the browser's own voices.
+const SARVAM_TTS_URL = process.env.SARVAM_TTS_URL || 'https://api.sarvam.ai/text-to-speech'
+const TTS_MODEL = process.env.SARVAM_TTS_MODEL || 'bulbul:v3'
+const TTS_SPEAKER = process.env.SARVAM_TTS_SPEAKER || 'ishita' // a female voice, matching the app's replies ("समझ गई")
 const WISPR_URL = process.env.WISPR_URL || 'https://platform-api.wisprflow.ai/api/v1/dash/api'
 const DIST = resolve('dist')
 const TYPES = {
@@ -166,6 +170,39 @@ async function stt(req, res) {
   }
 }
 
+/** One reply → spoken audio (MP3), through Sarvam. The key never reaches the browser; nothing is kept. */
+async function tts(req, res) {
+  if (!SARVAM_KEY) return json(res, 503, { error: 'tts_not_set' })
+  if (!allowed(req)) return json(res, 429, { error: 'too_many_requests' })
+  let input
+  try { input = JSON.parse(await readBody(req, 8192)) } catch { return json(res, 400, { error: 'bad_request' }) }
+  const text = typeof input?.text === 'string' ? input.text.trim().slice(0, 1500) : '' // Sarvam takes up to 2,500 characters
+  if (!text) return json(res, 400, { error: 'empty' })
+  const hindi = input.lang !== 'en' || /[\u0900-\u097F]/.test(text)
+  try {
+    const r = await fetch(SARVAM_TTS_URL, {
+      method: 'POST',
+      headers: { 'api-subscription-key': SARVAM_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        text, language_code: hindi ? 'hi-IN' : 'en-IN', model: TTS_MODEL, speaker: TTS_SPEAKER,
+        pace: 0.95, enable_preprocessing: true, output_audio_codec: 'mp3', // preprocessing: numbers and English words read properly
+      }),
+      signal: AbortSignal.timeout(10000),
+    })
+    if (!r.ok) {
+      console.error(`text-to-speech: Sarvam answered ${r.status}: ${(await r.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 300)}`)
+      return json(res, 502, { error: 'tts_error', status: r.status })
+    }
+    const j = await r.json()
+    const audio = Buffer.concat((Array.isArray(j.audios) ? j.audios : []).filter((a) => typeof a === 'string').map((a) => Buffer.from(a, 'base64')))
+    if (!audio.length) return json(res, 502, { error: 'tts_empty' })
+    res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Content-Length': audio.length, 'Cache-Control': 'no-store' })
+    res.end(audio)
+  } catch {
+    json(res, 502, { error: 'tts_unavailable' })
+  }
+}
+
 async function voiceTest(req, res) {
   // Only from this computer directly: a request passed on by a reverse proxy carries X-Forwarded-For.
   if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress) || req.headers['x-forwarded-for']) return json(res, 403, { error: 'local_only' })
@@ -203,7 +240,7 @@ async function serveStatic(req, res) {
 }
 
 const SECURITY_HEADERS = {
-  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; "
+  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; "
     + "connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
@@ -212,10 +249,11 @@ const SECURITY_HEADERS = {
 
 createServer((req, res) => {
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v)
-  if (req.url === '/api/health') return json(res, 200, { ok: true, ai: AI_ON, stt: STT_ON, sttName: STT_ON ? STT_NAME : undefined })
+  if (req.url === '/api/health') return json(res, 200, { ok: true, ai: AI_ON, stt: STT_ON, sttName: STT_ON ? STT_NAME : undefined, tts: !!SARVAM_KEY })
   if (req.url === '/api/stt' && req.method === 'POST') return stt(req, res)
+  if (req.url === '/api/tts' && req.method === 'POST') return tts(req, res)
   if (req.url === '/api/turn' && req.method === 'POST') return turn(req, res)
   if (req.url === '/api/voicetest' && req.method === 'POST') return voiceTest(req, res)
   if (req.method === 'GET' || req.method === 'HEAD') return serveStatic(req, res)
   json(res, 405, { error: 'method_not_allowed' })
-}).listen(PORT, () => console.log(`AarogyaVoice on http://localhost:${PORT} (AI ${AI_ON ? `on: ${AI_NAME}` : 'off: basic voice mode'}; speech-to-text: ${STT_ON ? STT_NAME : 'browser'})`))
+}).listen(PORT, () => console.log(`AarogyaVoice on http://localhost:${PORT} (AI ${AI_ON ? `on: ${AI_NAME}` : 'off: basic voice mode'}; speech-to-text: ${STT_ON ? STT_NAME : 'browser'}; voice: ${SARVAM_KEY ? `Sarvam (${TTS_SPEAKER})` : 'browser'})`))

@@ -1,5 +1,6 @@
 // The conversation state machine: IDLE → LISTENING → CLARIFYING → CONFIRMING → SAVED (+ RED_FLAG).
 // Pure: takes the current flow and one understood utterance, returns what to say and do next.
+import { conditionsIn, nameConditions } from './diseases'
 import { bothWays, hindiNumber } from './guards'
 import { lookup, usualStrengths } from './meddir'
 import type { Parsed, TimeSlot } from './rules'
@@ -42,8 +43,11 @@ const ACK: Record<string, [string, string]> = {
 }
 
 /** "mujhe kal se pet mein dard hai" → "pet mein dard" (the complaint itself, without "I have" / "hai"). */
+// "do din se", "kal se", "3 days", "since Monday": the time goes in "since", not in the complaint
+const SINCE_WORDS = /\b((\d+|ek|do|teen|tin|char|chaar|panch|paanch|kal|parson|parso|aaj)\s?(din|dino|dinon|hafte|hafton|mahine|ghante|days?|weeks?|months?|hours?)?\s?se|since\s+\w+|for\s+\d+\s+(days?|weeks?|months?))\b|(दो|तीन|चार|पाँच|कल|परसों|आज|\d+)\s?(दिन|हफ़्ते|हफ्ते|महीने|घंटे)?\s?से/gi
 function complaintCore(text: string): string {
   return text.trim()
+    .replace(SINCE_WORDS, ' ').replace(/\s+/g, ' ').trim()
     .replace(/^(mujhe|mujhko|mere|meri|mera|मुझे|मुझको|मेरे|मेरी|i have|i've got|i am having|i'm having|i have got)\s+/i, '')
     .replace(/\s*(hai|hain|ho raha hai|ho rahi hai|ho rahe hain|है|हैं|हो रहा है|हो रही है)\s*[.।!]?$/i, '')
     .trim()
@@ -58,8 +62,9 @@ export function restate(before: Flow | null, p: Parsed, lang: Lang): string {
   if (p.red_flag) return ''
   const ask = before?.confirming ? undefined : before ? before.ask : p.intent === 'symptom' ? 'complaint' : undefined
   if (!ask) return ''
-  const v = p.slots?.[ask]
-  if (v === undefined || v === '' || (Array.isArray(v) && !v.length)) return ''
+  const raw = p.slots?.[ask]
+  if (raw === undefined || raw === '' || (Array.isArray(raw) && !raw.length)) return ''
+  const v = ask === 'complaint' || ask === 'other' ? conditionsIn(nameConditions(raw), lang) : raw
   const ok = L(lang, ...(ACK[ask] ?? ['Okay', 'ठीक है']))
   const none = v === 'None'
   switch (ask) {
@@ -123,12 +128,26 @@ export function readBack(f: Flow, lang: Lang, mine: string[] = []): string {
       `${s.name} ${s.dose} mg (${bothWays(s.dose)}), ${timesText(s.times, lang)}${foodText(s.food, lang)}.${note} Is that right?`,
       `${s.name} ${s.dose} mg (${bothWays(s.dose)}), ${timesText(s.times, lang)}${foodText(s.food, lang)}।${note} सही है?`)
   }
+  const said = (v: string) => conditionsIn(v, lang) // condition names in Hindi when speaking Hindi
   return L(lang,
     `${s.complaint}. Since: ${s.since}. Severity ${s.severity} out of 10 (${bothWays(s.severity)}). Other symptoms: ${s.other}. Medicines taken: ${s.meds}. Shall I save this?`,
-    `${s.complaint}। कब से: ${s.since}। तकलीफ़ ${s.severity}/10 (${bothWays(s.severity)})। और तकलीफ़: ${s.other === 'None' ? 'कोई नहीं' : s.other}। दवाई: ${s.meds === 'None' ? 'कोई नहीं' : s.meds}। सेव करूँ?`)
+    `${said(s.complaint)}। कब से: ${s.since}। तकलीफ़ ${s.severity}/10 (${bothWays(s.severity)})। और तकलीफ़: ${s.other === 'None' ? 'कोई नहीं' : said(s.other)}। दवाई: ${s.meds === 'None' ? 'कोई नहीं' : s.meds}। सेव करूँ?`)
 }
 
 const empty = (v: any) => v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)
+
+/** A named condition in a symptom answer is saved by its proper name ("piliya" → Jaundice), from the rules or the AI alike. */
+function tidy(intent: string, slots: Record<string, any>): Record<string, any> {
+  if (intent !== 'symptom') return slots
+  const out = { ...slots }
+  for (const k of ['complaint', 'other']) if (typeof out[k] === 'string') out[k] = nameConditions(out[k])
+  // Save the complaint itself, as the doctor card shows it: "do din se bukhar hai" → "Bukhar" (the time is in "since").
+  if (typeof out.complaint === 'string' && out.complaint !== 'None') {
+    const core = complaintCore(out.complaint)
+    if (core) out.complaint = core[0].toUpperCase() + core.slice(1)
+  }
+  return out
+}
 
 /** `mine`: names of the medicines already in the person's schedule. */
 export function advance(flow: Flow, lang: Lang, mine: string[] = []): Step {
@@ -175,7 +194,7 @@ export function step(flow: Flow | null, p: Parsed, lang: Lang, mine: string[] = 
   if (flow) {
     if (p.intent === 'deny') return { mode: 'IDLE', flow: null, say: SAY.cancelled(lang) }
     const slots = { ...flow.slots }
-    for (const [k, v] of Object.entries(p.slots ?? {})) if (!empty(v)) slots[k] = v
+    for (const [k, v] of Object.entries(tidy(flow.intent, p.slots ?? {}))) if (!empty(v)) slots[k] = v
     if (p.slots?.name) delete slots.nameOptions
     return advance({ intent: flow.intent, slots }, lang, mine)
   }
@@ -185,7 +204,7 @@ export function step(flow: Flow | null, p: Parsed, lang: Lang, mine: string[] = 
     case 'history': return { mode: 'IDLE', flow: null, say: '', action: { type: 'history', topic: p.slots?.topic ?? 'summary' } }
     case 'report': return { mode: 'IDLE', flow: null, say: '', action: { type: 'report' } }
     case 'symptom':
-    case 'medicine': return advance({ intent: p.intent, slots: p.slots ?? {} }, lang, mine)
+    case 'medicine': return advance({ intent: p.intent, slots: tidy(p.intent, p.slots ?? {}) }, lang, mine)
     default: return { mode: 'IDLE', flow: null, say: SAY.unclear(lang) }
   }
 }

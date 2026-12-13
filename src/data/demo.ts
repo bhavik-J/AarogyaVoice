@@ -1,4 +1,4 @@
-// Demo profile so every flow can be shown immediately: Sharma ji, 64, diabetes + high BP.
+// Demo profile so every flow can be shown immediately: Dadi, 64, diabetes + high BP.
 const DAY = 86_400_000
 
 export function demoData() {
@@ -18,7 +18,7 @@ export function demoData() {
   }
 
   return {
-    profile: [{ id: 'me', name: 'Sharma ji', age: 64, conditions: ['Type 2 Diabetes', 'High Blood Pressure'] }],
+    profile: [{ id: 'me', name: 'Dadi', age: 64, conditions: ['Type 2 Diabetes', 'High Blood Pressure'] }],
     medicines: [
       { id: 'demo-med-1', createdAt: ago(200), name: 'Metformin', dose: 500, times: ['morning', 'night'], food: 'after' },
       { id: 'demo-med-2', createdAt: ago(150), name: 'Amlodipine', dose: 5, times: ['morning'] },

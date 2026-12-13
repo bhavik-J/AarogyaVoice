@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import * as db from '../core/db'
 import { lev, lowConfidence, norm } from '../core/guards'
 import { ASK, FIELDS, LABEL, OPTIONAL, RETRY, medsFromText, parseField, type Field } from '../core/profile'
+import { conditionsFrom } from '../core/diseases'
 import { canListen, listen, READ_PAUSE_MS, setSpeakerState, speak, speakerState, stopSpeaking } from '../core/speech'
 import { L, type Lang } from '../core/turn'
 import { MicIcon } from './Panels'
@@ -52,7 +53,7 @@ export function Welcome({ lang: chosen, setLang, onReady }: Props) {
   }
 
   function startListening() {
-    if (!canListen) { setMsg((m) => `${m} ${typeHint()}`); inputRef.current?.focus(); return }
+    if (!canListen) { setMsg((m) => (m.endsWith(typeHint()) ? m : `${m} ${typeHint()}`)); inputRef.current?.focus(); return }
     stop.current?.()
     stopSpeaking()
     setListening(true)
@@ -187,7 +188,7 @@ export function Welcome({ lang: chosen, setLang, onReady }: Props) {
       age: Number(parseField('age', ans.age ?? '')),
       heightCm: ans.height ? Number(parseField('height', ans.height)) || undefined : undefined,
       weightKg: ans.weight ? Number(parseField('weight', ans.weight)) || undefined : undefined,
-      conditions: list(ans.conditions),
+      conditions: list(ans.conditions && ans.conditions !== 'None' ? conditionsFrom(ans.conditions) ?? ans.conditions : ans.conditions), // typed edits too
       medicationsText: ans.medications && ans.medications !== 'None' ? ans.medications : undefined,
     }, medsFromText(ans.medications ?? ''))
     onReady(id, true)
@@ -263,7 +264,7 @@ export function Welcome({ lang: chosen, setLang, onReady }: Props) {
         <section className="card voice" style={{ textAlign: 'center' }}>
           <h2 style={{ margin: 0 }}>{L(lang, 'Who is using AarogyaVoice?', 'AarogyaVoice कौन इस्तेमाल कर रहा है?')}</h2>
           <div className="row" style={{ justifyContent: 'center' }}>
-            <button className="btn primary" onClick={startNew}>➕ {L(lang, 'I am a new user', 'मैं नया यूज़र हूँ')}</button>
+            <button className="btn primary" onClick={startNew}>＋ {L(lang, 'I am a new user', 'मैं नया यूज़र हूँ')}</button>
             <button className="btn primary" onClick={startPick}>👤 {L(lang, 'I have a profile', 'मेरी प्रोफ़ाइल पहले से है')}</button>
           </div>
           {mic}

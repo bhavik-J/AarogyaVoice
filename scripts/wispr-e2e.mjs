@@ -41,7 +41,7 @@ try {
   })
   await page.goto('http://localhost:3998')
   await page.click('text=मेरी प्रोफ़ाइल पहले से है')
-  await page.click('button:has-text("Sharma ji")')
+  await page.click('button:has-text("Dadi")')
   await page.waitForSelector('text=🎙️ Wispr Flow')
   ok(true, 'app shows Wispr Flow as the speech engine')
   await page.click('button.mic')

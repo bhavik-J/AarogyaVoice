@@ -1,5 +1,6 @@
 // New-user setup by voice: one question per field, each answer checked before moving on.
 import { firstNumber, norm, numberize } from './guards'
+import { conditionsFrom } from './diseases'
 import { extractMedicine } from './rules'
 import type { Medicine } from './db'
 
@@ -69,7 +70,9 @@ export function parseField(f: Field, text: string): string | null {
       const kg = /\b(pound|pounds|lb|lbs)\b/.test(t) ? n * 0.4536 : n
       return kg >= 2 && kg <= 300 ? String(Math.round(kg)) : null
     }
-    default: // conditions, medications
+    case 'conditions': // known conditions by sound ("sugar", "बीपी", "thairoid"), filler dropped; null = nothing usable, ask again
+      return NONE.test(t) ? 'None' : conditionsFrom(raw.slice(0, 300))
+    default: // medications
       return NONE.test(t) ? 'None' : raw.slice(0, 300)
   }
 }

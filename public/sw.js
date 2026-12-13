@@ -1,6 +1,6 @@
 // Offline support: once opened, the app and the medicine directory keep working without a network.
-// Bump CACHE when public/medicines.tsv is rebuilt, so phones fetch the new directory.
-const CACHE = 'aarogyavoice-v2'
+// Bump CACHE when public/medicines.tsv or the icons change, so phones fetch the new files.
+const CACHE = 'aarogyavoice-v3'
 
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {

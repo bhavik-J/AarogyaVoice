@@ -1,5 +1,6 @@
 // Browser speech: SpeechRecognition (speech → text, with confidence) and speechSynthesis (text → speech).
 import { translit } from './guards'
+import { checkServer } from './llm'
 import { listenWispr } from './wispr'
 import type { Lang } from './turn'
 
@@ -130,7 +131,39 @@ function sayOnce(text: string, lang: string, voice?: SpeechSynthesisVoice): Prom
   })
 }
 
-/** Speaks the whole text, sentence by sentence (Chrome cuts off long single utterances). */
+let serverVoiceFails = false // once the server's voice fails, use the browser's voices for the rest of the session
+let playing: HTMLAudioElement | null = null
+
+/** Speaks the whole text with the server's voice (Sarvam). 'ok', 'stopped' (newer speech replaced it), 'blocked' (the browser refused to play) or 'fail'. */
+async function sayServer(text: string, lang: Lang, my: number): Promise<'ok' | 'stopped' | 'blocked' | 'fail'> {
+  let url = ''
+  try {
+    const r = await fetch('/api/tts', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, lang }), signal: AbortSignal.timeout(12000),
+    })
+    if (my !== generation) return 'stopped'
+    if (!r.ok) return 'fail'
+    const blob = await r.blob()
+    if (my !== generation) return 'stopped'
+    url = URL.createObjectURL(blob)
+    const a = new Audio(url)
+    playing = a
+    const result = await new Promise<'ok' | 'stopped' | 'blocked' | 'fail'>((resolve) => {
+      a.onended = () => resolve('ok')
+      a.onpause = () => { if (!a.ended) resolve('stopped') } // stopSpeaking() pauses it
+      a.onerror = () => resolve('fail')
+      a.play().catch((e) => resolve(e?.name === 'NotAllowedError' ? 'blocked' : 'fail'))
+    })
+    return my !== generation ? 'stopped' : result
+  } catch {
+    return my !== generation ? 'stopped' : 'fail'
+  } finally {
+    if (url) URL.revokeObjectURL(url)
+    if (playing && playing.src === url) playing = null
+  }
+}
+
 /** Whether this device's speaker test passed ('ok'), failed ('off': text-only mode), or hasn't run (null). */
 export function speakerState(): 'ok' | 'off' | null {
   try { const v = localStorage.getItem('av-speaker'); return v === 'ok' || v === 'off' ? v : null } catch { return null }
@@ -144,9 +177,24 @@ export function setSpeakerState(v: 'ok' | 'off') {
  * Resolves true when done, false if newer speech or stopSpeaking() replaced it (then the caller must not go on, e.g. open the mic).
  */
 export async function speak(text: string, lang: Lang, force = false): Promise<boolean> {
-  if (!text || typeof speechSynthesis === 'undefined') return true
+  if (!text) return true
   if (!force && speakerState() === 'off') return true // text-only mode: replies are shown, not spoken
   const my = ++generation
+  playing?.pause()
+  const clean = text.replace(/[/|]/g, ' ')
+  // Sarvam's voice when the server has its key: one natural voice for Hindi, English and the mix of both.
+  const server = serverVoiceFails ? '' : (await checkServer()).tts
+  if (my !== generation) return false
+  let serverProblem = ''
+  if (server) {
+    if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel()
+    const res = await sayServer(clean, lang, my)
+    if (res === 'stopped') return false
+    if (res === 'ok') { lastVoice.name = server; lastVoice.fallback = false; lastVoice.log = []; return true }
+    if (res === 'fail') serverVoiceFails = true // e.g. the key or quota ran out: don't wait on it for every reply
+    serverProblem = `${server}: ${res === 'blocked' ? 'the browser blocked playback' : 'unavailable'}`
+  }
+  if (typeof speechSynthesis === 'undefined') return true
   const voices = await loadVoices()
   if (my !== generation) return false
   if (speechSynthesis.speaking || speechSynthesis.pending || speechSynthesis.paused) {
@@ -154,10 +202,10 @@ export async function speak(text: string, lang: Lang, force = false): Promise<bo
     await pause(250) // speaking right after cancel() gets dropped by Chrome
     if (my !== generation) return false
   }
-  const clean = text.replace(/[/|]/g, ' ')
   const p = prepareSpeech(clean, lang, voices)
   const english = prepareSpeech('x', 'en', voices).voice // installed English voice for the backup
   lastVoice.log = [`${voices.length} voices; hi: ${voices.filter((v) => v.lang.startsWith('hi')).map((v) => `${v.name}${v.localService ? '' : ' (online, skipped)'}`).join(', ') || 'none'}`]
+  if (serverProblem) lastVoice.log.push(serverProblem)
   for (const chunk of p.text.split(/(?<=[।.?!])\s+/).filter((c) => c.trim())) {
     if (my !== generation) return false
     if (p.voice && !chosenVoiceFails) {
@@ -185,5 +233,6 @@ export async function speak(text: string, lang: Lang, force = false): Promise<bo
 
 export function stopSpeaking() {
   generation++
+  playing?.pause()
   if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel()
 }

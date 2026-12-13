@@ -66,13 +66,13 @@ const stub = () => {
   await see('text=Hindi ya English?')
   await cap('1 / 8 · Start', 'Hindi or English, then: new user or existing profile?', 'Every question is spoken aloud and shown as text. Every answer can be spoken, typed or tapped.')
   await wait(2500)
-  await voice('purani profile hai', 'Sharma ji')
+  await voice('purani profile hai', 'Dadi')
   await tap('button:has-text("हिंदी")')
   await see('button:has-text("हाँ, सुनाई दिया")'); await wait(1500)
   await tap('button:has-text("हाँ, सुनाई दिया")')
   await wait(2500); await said('purani profile hai')
-  await wait(3500); await said('Sharma ji')
-  await see('button:has-text("Sharma ji · बदलें")')
+  await wait(3500); await said('Dadi')
+  await see('button:has-text("Dadi · बदलें")')
   await wait(2500)
 
   // 2 · Symptom collector

@@ -32,10 +32,15 @@ const dbName = (id: string) => (id === DEMO_ID ? 'aarogyavoice' : `aarogyavoice-
 let current = DEMO_ID
 let dbp: Promise<IDBPDatabase> | null = null
 const db = () =>
-  (dbp ??= openDB(dbName(current), 2, {
+  (dbp ??= openDB(dbName(current), 3, {
     upgrade(d, old, _new, tx) {
       for (const s of STORES) if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, { keyPath: 'id' }) // v2 added 'vocab'
       if (old < 1 && current === DEMO_ID) for (const [store, rows] of Object.entries(demoData())) for (const r of rows as any[]) tx.objectStore(store as Store).put(r)
+      // v3: the demo patient was renamed from "Sharma ji" to "Dadi"; rename it in demo data a browser already has
+      if (old >= 1 && old < 3 && current === DEMO_ID) {
+        const store = tx.objectStore('profile')
+        void store.get('me').then((p: any) => { if (p?.name === 'Sharma ji') return store.put({ ...p, name: 'Dadi' }) })
+      }
     },
   }))
 
@@ -51,7 +56,7 @@ const index = () => openDB('aarogyavoice-profiles', 1, { upgrade: (d) => { d.cre
 
 export async function listProfiles(): Promise<ProfileMeta[]> {
   const saved = ((await (await index()).getAll('profiles')) as ProfileMeta[]).sort((a, b) => b.createdAt - a.createdAt)
-  return [...saved, { id: DEMO_ID, name: 'Sharma ji (demo)', createdAt: 0 }]
+  return [...saved, { id: DEMO_ID, name: 'Dadi (demo)', createdAt: 0 }]
 }
 
 export async function createProfile(p: Omit<Profile, 'id'>, meds: Omit<Medicine, 'id' | 'createdAt'>[]): Promise<string> {

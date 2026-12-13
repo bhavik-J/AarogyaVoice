@@ -19,7 +19,7 @@ docker compose up --build
 Then open **http://localhost:3000** in **Chrome or Edge** (these have the best voice support) and allow the microphone.
 
 - **No keys needed.** Without a key the app runs in *basic voice mode*: built-in Hindi/English/Hinglish understanding covers every feature. The badge at the top says "AI key not set".
-- **Optional Sarvam speech-to-text:** set `SARVAM_API_KEY` (see [docs.sarvam.ai](https://docs.sarvam.ai) for how to get one). Each answer is recorded by the app, ended at your pause, and sent (as 16 kHz WAV, through our server, which holds the key) to Sarvam's `saaras:v4` model, forcing Hindi or English and passing your medicine names so they're spelled right. Hindi answers come back with Hindi in Devanagari and English words (medicine and test names) in English. A "🎙️ Sarvam" badge shows it's active. If Sarvam can't be reached, Chrome's own recognition is used.
+- **Optional Sarvam speech-to-text:** set `SARVAM_API_KEY` (see [docs.sarvam.ai](https://docs.sarvam.ai) for how to get one). Each answer is recorded by the app, ended at your pause, and sent (as 16 kHz WAV, through our server, which holds the key) to Sarvam's `saaras:v4` model, forcing Hindi or English and passing your medicine names so they're spelled right. Hindi answers come back with Hindi in Devanagari and English words (medicine and test names) in English. A "🎙️ Sarvam" badge shows it's active. If Sarvam can't be reached, Chrome's own recognition is used. The same key also reads every reply aloud in Sarvam's voice (`bulbul:v3`, speaker `ishita`; change it with `SARVAM_TTS_SPEAKER`), so no Hindi voice needs to be installed on the phone. The reply text is then sent to Sarvam, and the footer says so. If Sarvam's voice fails, the phone's own voices are used.
 - **Or Wispr Flow speech-to-text** (used when the Sarvam key is not set): set `WISPR_API_KEY` (from [platform.wisprflow.ai](https://platform.wisprflow.ai); API access is by approval from Wispr). The app then records each answer itself, ends it at your pause, and sends it (as 16 kHz WAV, through our server, which holds the key) to Wispr Flow, forcing Hindi or English and passing your medicine names so they're spelled right. A "🎙️ Wispr Flow" badge shows it's active. Without a key, or if Wispr can't be reached, Chrome's own recognition is used. Check the whole path with `node scripts/wispr-e2e.mjs` (fake microphone + stand-in Wispr).
 - **Optional AI mode:** copy `.env.example` to `.env` and set `ANTHROPIC_API_KEY` (Claude) or `GEMINI_API_KEY` (Google Gemini). Free-form speech is then understood by the AI (one short call per sentence). Safety checks, yes/no answers and every save stay on the device and work the same either way.
 - `http://localhost` counts as a secure page, so the microphone works there. A hosted copy needs HTTPS.
@@ -32,10 +32,10 @@ npm ci && npm run build && npm start
 
 ## Try these (demo script, about 3 minutes)
 
-The app opens with a demo patient, **Sharma ji (64, diabetes and high BP)**, who has 2 medicines and 2 past lab reports.
+The app opens with a demo patient, **Dadi (64, diabetes and high BP)**, who has 2 medicines and 2 past lab reports.
 
 1. **Onboarding:** "Namaste… Hindi ya English?" Tap **हिंदी**. Then "Are you a new user, or do you already have a profile?"
-   - **Existing:** say *"purani profile hai"* and then *"Sharma ji"* (or tap). This opens the demo patient.
+   - **Existing:** say *"purani profile hai"* and then *"Dadi"* (or tap). This opens the demo patient.
    - **New user:** it asks your name, age, height, weight, medical conditions and current medicines, one at a time, by voice. Any answer can be typed instead, and after 2 unclear answers it asks you to type. It reads everything back, and *"haan"* creates the profile. Each profile's records are kept separately on the phone; use **👤 Switch** at the top to change user.
 2. **Symptom (F1):** tap the mic and say *"Pet mein dard hai"*. Answer the 4 follow-ups one at a time (*"do din se"*, *"saat"*, *"ulti bhi"*, *"nahi"*). For "which medicines did you take?" you can speak or type. It reads everything back ("7/10, सात, seven"). Say *"haan"*. A doctor card appears and can be printed or saved as PDF.
 3. **Medicine (F2):** say *"Metoprolol 50 subah khane ke baad"*. It reads the dose back both ways and saves on "haan". Say *"galat hai"* and the last save is undone.

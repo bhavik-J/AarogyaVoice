@@ -60,8 +60,9 @@ export default function App() {
   const refresh = async () => { const d = await db.loadAll(); setLearned(d.vocab); setData(d); return d }
   const [dirSize, setDirSize] = useState(0)
   const [stt, setStt] = useState('') // name of the server's speech-to-text engine, '' = browser
+  const [tts, setTts] = useState('') // name of the server's voice for replies, '' = the browser's voices
   const sttName = useRef('') // kept for the "couldn't reach it" message after the switch to the browser
-  useEffect(() => { checkServer().then(({ ai, stt }) => { setAi(ai); setStt(stt); sttName.current = stt; setSpeechEngine(stt ? 'server' : 'browser') }) }, [])
+  useEffect(() => { checkServer().then(({ ai, stt, tts }) => { setAi(ai); setStt(stt); setTts(tts); sttName.current = stt; setSpeechEngine(stt ? 'server' : 'browser') }) }, [])
   useEffect(() => { document.documentElement.lang = lang }, [lang]) // screen readers pronounce the chosen language
   // Anything that fails outside a screen (a save, a refresh) shows a calm message instead of silently stopping.
   useEffect(() => {
@@ -515,7 +516,9 @@ export default function App() {
 
       {speakerState() === 'off' && (
         <div className="card small" role="note">
-          🔇 {L(lang, 'Text-only mode: replies are shown on screen, not spoken. To add a Hindi voice — Mac: System Settings → Accessibility → Spoken Content → System Voice → Manage Voices → Hindi. Android: Settings → Text-to-speech → Google → Install voice data → Hindi. Then use "Test voice" on the Timeline tab.',
+          🔇 {tts
+            ? L(lang, `Text-only mode: replies are shown on screen, not spoken. Turn voice on to hear them in ${tts}'s voice.`, `सिर्फ़-लिखित मोड: जवाब बोले नहीं, लिखकर दिखाए जा रहे हैं। ${tts} की आवाज़ में सुनने के लिए आवाज़ चालू करें।`)
+            : L(lang, 'Text-only mode: replies are shown on screen, not spoken. To add a Hindi voice — Mac: System Settings → Accessibility → Spoken Content → System Voice → Manage Voices → Hindi. Android: Settings → Text-to-speech → Google → Install voice data → Hindi. Then use "Test voice" on the Timeline tab.',
             'सिर्फ़-लिखित मोड: जवाब बोले नहीं, लिखकर दिखाए जा रहे हैं। हिंदी आवाज़ जोड़ने के लिए — Mac: System Settings → Accessibility → Spoken Content → System Voice → Manage Voices → Hindi। Android: Settings → Text-to-speech → Google → Install voice data → Hindi। फिर टाइमलाइन टैब में "आवाज़ जाँचें" दबाइए।')}
           <div><button className="btn primary" style={{ marginTop: 10 }} onClick={() => { setSpeakerState('ok'); refresh() }}>🔊 {L(lang, 'Turn voice on', 'आवाज़ चालू करें')}</button></div>
         </div>
@@ -588,8 +591,8 @@ export default function App() {
         dirSize={dirSize} onRefresh={refresh} onLoadDemo={profileId === db.DEMO_ID ? async () => { await db.loadDemo(); await refresh() } : undefined} />
 
       <p className="disclaimer">{L(lang,
-        'AarogyaVoice helps you keep and understand your own records. It does not diagnose or replace your doctor. Records stay on this device; only the sentence you just said is sent to be understood.',
-        'AarogyaVoice आपके अपने रिकॉर्ड रखने और समझने में मदद करता है। यह बीमारी नहीं बताता और डॉक्टर की जगह नहीं लेता। रिकॉर्ड इसी फ़ोन में रहते हैं; सिर्फ़ अभी बोला गया वाक्य समझने के लिए भेजा जाता है।')}</p>
+        'AarogyaVoice helps you keep and understand your own records. It does not diagnose or replace your doctor. Records stay on this device; only the sentence you just said is sent to be understood.' + (tts ? ` Replies are read aloud by ${tts}, so the reply text goes to ${tts}.` : ''),
+        'AarogyaVoice आपके अपने रिकॉर्ड रखने और समझने में मदद करता है। यह बीमारी नहीं बताता और डॉक्टर की जगह नहीं लेता। रिकॉर्ड इसी फ़ोन में रहते हैं; सिर्फ़ अभी बोला गया वाक्य समझने के लिए भेजा जाता है।' + (tts ? ` जवाब ${tts} की आवाज़ में पढ़े जाते हैं, इसलिए जवाब का टेक्स्ट ${tts} को जाता है।` : ''))}</p>
 
       {redFlag && (
         <Modal alert labelledBy="rf" onClose={() => { setRedFlag(false); setMode('IDLE') }}>

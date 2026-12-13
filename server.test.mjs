@@ -95,7 +95,7 @@ describe('server.js with Wispr Flow', () => {
   const wpost = (body) => fetch(`http://127.0.0.1:${port}/api/stt`, { method: 'POST', body: JSON.stringify(body) })
 
   it('reports Wispr as the speech engine', async () => {
-    expect(await (await fetch(`http://127.0.0.1:${port}/api/health`)).json()).toMatchObject({ stt: true, sttName: 'Wispr Flow' })
+    expect(await (await fetch(`http://127.0.0.1:${port}/api/health`)).json()).toMatchObject({ stt: true, sttName: 'Wispr Flow', tts: false })
   })
 
   it('forwards a recording to Wispr with the key, the language and the medicine names', async () => {
@@ -116,20 +116,25 @@ describe('server.js with Wispr Flow', () => {
 
 describe('server.js with Sarvam', () => {
   const port = PORT + 5, mockPort = PORT + 6
-  let srv, mock, seen
+  let srv, mock, seen, spoken
   beforeAll(async () => {
     // Stand-in for Sarvam's API: records the multipart form our server sends and answers like the real one.
     mock = createServer((req, res) => {
       const parts = []
       req.on('data', (c) => parts.push(c))
       req.on('end', () => {
+        if (req.url === '/text-to-speech') {
+          spoken = { key: req.headers['api-subscription-key'], body: JSON.parse(Buffer.concat(parts).toString('utf8')) }
+          res.writeHead(200, { 'Content-Type': 'application/json' })
+          return res.end(JSON.stringify({ request_id: 'y', audios: [Buffer.from('ID3fake-mp3').toString('base64')] }))
+        }
         seen = { key: req.headers['api-subscription-key'], type: req.headers['content-type'], body: Buffer.concat(parts).toString('latin1') }
         res.writeHead(200, { 'Content-Type': 'application/json' })
         res.end(JSON.stringify({ request_id: 'x', transcript: 'पेट में दर्द है', language_code: 'hi-IN' }))
       })
     }).listen(mockPort)
     // both keys set: Sarvam wins
-    srv = spawn('node', ['server.js'], { env: { ...process.env, PORT: String(port), SARVAM_API_KEY: 'sarvam-test-key', SARVAM_URL: `http://127.0.0.1:${mockPort}/speech-to-text`, WISPR_API_KEY: 'wispr-test-key', WISPR_URL: 'http://127.0.0.1:1/never', ANTHROPIC_API_KEY: '' } })
+    srv = spawn('node', ['server.js'], { env: { ...process.env, PORT: String(port), SARVAM_API_KEY: 'sarvam-test-key', SARVAM_URL: `http://127.0.0.1:${mockPort}/speech-to-text`, SARVAM_TTS_URL: `http://127.0.0.1:${mockPort}/text-to-speech`, WISPR_API_KEY: 'wispr-test-key', WISPR_URL: 'http://127.0.0.1:1/never', ANTHROPIC_API_KEY: '' } })
     await new Promise((ok) => srv.stdout.on('data', (d) => String(d).includes('AarogyaVoice on') && ok()))
   })
   afterAll(() => { srv?.kill(); mock?.close() })
@@ -137,7 +142,7 @@ describe('server.js with Sarvam', () => {
   const field = (name) => seen.body.match(new RegExp(`name="${name}"\\r\\n\\r\\n([^\\r]*)`))?.[1]
 
   it('reports Sarvam as the speech engine', async () => {
-    expect(await (await fetch(`http://127.0.0.1:${port}/api/health`)).json()).toMatchObject({ stt: true, sttName: 'Sarvam' })
+    expect(await (await fetch(`http://127.0.0.1:${port}/api/health`)).json()).toMatchObject({ stt: true, sttName: 'Sarvam', tts: true })
   })
 
   it('sends the recording to Sarvam as a WAV file with the key, the language and the medicine names', async () => {
@@ -152,6 +157,23 @@ describe('server.js with Sarvam', () => {
     expect(field('language_code')).toBe('hi-IN')
     expect(field('mode')).toBe('codemix')
     expect(field('keyterms')).toBe('["Metformin","Telma"]')
+  })
+
+  it('reads a reply aloud with Sarvam\'s voice and returns MP3 audio', async () => {
+    const r = await fetch(`http://127.0.0.1:${port}/api/tts`, { method: 'POST', body: JSON.stringify({ text: 'समझ गई। Metformin 500 mg, सुबह और रात।', lang: 'hi' }) })
+    expect(r.status).toBe(200)
+    expect(r.headers.get('content-type')).toBe('audio/mpeg')
+    expect(Buffer.from(await r.arrayBuffer()).toString()).toBe('ID3fake-mp3')
+    expect(spoken.key).toBe('sarvam-test-key')
+    expect(spoken.body).toMatchObject({ text: 'समझ गई। Metformin 500 mg, सुबह और रात।', language_code: 'hi-IN', model: 'bulbul:v3', speaker: 'ishita', output_audio_codec: 'mp3' })
+  })
+
+  it('English replies use the English voice; empty text never reaches Sarvam', async () => {
+    await fetch(`http://127.0.0.1:${port}/api/tts`, { method: 'POST', body: JSON.stringify({ text: 'How bad is it?', lang: 'en' }) })
+    expect(spoken.body.language_code).toBe('en-IN')
+    spoken = undefined
+    expect((await fetch(`http://127.0.0.1:${port}/api/tts`, { method: 'POST', body: JSON.stringify({ text: '  ' }) })).status).toBe(400)
+    expect(spoken).toBeUndefined()
   })
 
   it('English answers are transcribed as English', async () => {

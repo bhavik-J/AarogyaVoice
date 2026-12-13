@@ -1,5 +1,6 @@
 // Built-in understanding for Hindi / English / Hinglish. Used when no AI key is set or the AI is down.
 // Returns the same shape the AI returns, so the rest of the app doesn't care which one answered.
+import { findConditions } from './diseases'
 import { firstNumber, isRedFlag, norm, numbersIn } from './guards'
 import { findMedicine, matchMedicine, medKey } from './meddir'
 
@@ -175,7 +176,8 @@ export function parseRules(text: string, ctx: Ctx): Parsed {
   if (has(t, MED)) return { ...base, intent: 'medicine', slots: med }
   if (med.nameOptions && !has(t, SYMPTOM) && (med.dose !== undefined || med.times)) return { ...base, intent: 'medicine', slots: med }
 
-  if (has(t, SYMPTOM)) {
+  // A symptom word, or a known condition ("mujhe piliya ho gaya hai", "dama ki takleef").
+  if (has(t, SYMPTOM) || findConditions(text).found.length) {
     const slots: Record<string, any> = { complaint: text.trim() }
     const since = t.match(SINCE)
     if (since) slots.since = since[0].trim()
